@@ -69,4 +69,4 @@ Analysis history, extracted profile details, recommended roles, skill gaps, and 
 
 ## Wasmer deployment
 
-The root `Anybuild` file keeps Wasmer's detected Laravel build and `public/` server while running production migrations non-interactively with `php artisan migrate --force --no-interaction`. Configure `APP_KEY` and the Laravel `DB_*` connection variables as Wasmer environment variables; never commit production secrets.
+The root `Anybuild` file keeps Wasmer's detected Laravel build and `public/` server. Its post-deploy command clears stale Laravel configuration before running production migrations with `php artisan migrate --force --no-interaction`. Configure `APP_KEY`, `DB_CONNECTION=mysql`, and the Laravel `DB_*` connection variables as Wasmer environment variables; the MySQL connection accepts Wasmer's `DB_NAME` when `DB_DATABASE` is unset. Never commit production secrets.

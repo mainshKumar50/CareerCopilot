@@ -18,6 +18,6 @@ laravel_serve(
     config,
     build,
     extra_commands = {
-        "after_deploy": "php artisan migrate --force --no-interaction",
+        "after_deploy": "php artisan config:clear && php artisan migrate --force --no-interaction",
     },
 )
