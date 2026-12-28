@@ -66,3 +66,7 @@ Authenticated users can upload PDF, DOCX, or TXT resumes and run an analysis wit
 PDF text extraction requires Poppler's `pdftotext` executable. The project Docker image installs it through `poppler-utils`. DOCX files are read from their document XML; scanned/image-only PDFs are not OCR-processed and must contain selectable text.
 
 Analysis history, extracted profile details, recommended roles, skill gaps, and learning roadmaps are stored on each user's existing AI analysis records.
+
+## Wasmer deployment
+
+The root `Anybuild` file keeps Wasmer's detected Laravel build and `public/` server while running production migrations non-interactively with `php artisan migrate --force --no-interaction`. Configure `APP_KEY` and the Laravel `DB_*` connection variables as Wasmer environment variables; never commit production secrets.
