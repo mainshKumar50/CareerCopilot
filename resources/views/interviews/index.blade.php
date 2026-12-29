@@ -176,7 +176,7 @@
                 <h2 id="interview-history-title">Your Practice Sessions</h2>
                 <p>Pick up where you left off or review your previous results.</p>
             </div>
-            <span>{{ $sessions->count() }} {{ \Illuminate\Support\Str::plural('session', $sessions->count()) }}</span>
+            <span>{{ $sessions->total() }} {{ \Illuminate\Support\Str::plural('session', $sessions->total()) }}</span>
         </div>
 
         <div class="interview-history__grid">
@@ -194,12 +194,17 @@
                 <h3>{{ $session->role }}</h3>
                 <p>{{ $session->category }} <span aria-hidden="true">·</span> {{ $session->difficulty }}</p>
                 <div class="interview-session-card__footer">
-                    <span>{{ $session->questions->count() }} questions</span>
+                    <span>{{ $session->questions_count }} questions</span>
                     <a href="{{ route('interviews.show', $session->id) }}">Open session <span aria-hidden="true">→</span></a>
                 </div>
             </article>
             @endforeach
         </div>
+        @if($sessions->hasPages())
+        <div class="interview-history__pagination">
+            {{ $sessions->links('pagination::bootstrap-5') }}
+        </div>
+        @endif
     </section>
     @endif
 </div>

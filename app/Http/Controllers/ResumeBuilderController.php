@@ -24,7 +24,7 @@ class ResumeBuilderController extends Controller
         $documents = ResumeBuilderDocument::query()
             ->where('user_id', Auth::id())
             ->latest('updated_at')
-            ->get();
+            ->paginate(12, ['id', 'title', 'template', 'updated_at']);
 
         return view('resume-builder.index', compact('documents'));
     }

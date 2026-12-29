@@ -12,7 +12,28 @@ class ApiInterviewController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        return response()->json(['data' => $request->user()->interviewSessions()->with('questions')->latest()->get()]);
+        $sessions = $request->user()->interviewSessions()
+            ->with('questions')
+            ->latest()
+            ->paginate(10);
+
+        return response()->json([
+            'data' => $sessions->items(),
+            'links' => [
+                'first' => $sessions->url(1),
+                'last' => $sessions->url($sessions->lastPage()),
+                'prev' => $sessions->previousPageUrl(),
+                'next' => $sessions->nextPageUrl(),
+            ],
+            'meta' => [
+                'current_page' => $sessions->currentPage(),
+                'from' => $sessions->firstItem(),
+                'last_page' => $sessions->lastPage(),
+                'per_page' => $sessions->perPage(),
+                'to' => $sessions->lastItem(),
+                'total' => $sessions->total(),
+            ],
+        ]);
     }
 
     public function store(InterviewRequest $request, InterviewService $service): JsonResponse

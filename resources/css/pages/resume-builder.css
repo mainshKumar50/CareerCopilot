@@ -1112,6 +1112,41 @@
     gap: 13px;
 }
 
+.rb-library-pagination {
+    display: flex;
+    justify-content: center;
+    margin-top: 24px;
+}
+
+.rb-library-pagination .pagination {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.rb-library-pagination .page-link {
+    display: block;
+    padding: 8px 12px;
+    border: 1px solid var(--rb-line);
+    border-radius: 8px;
+    background: var(--rb-surface);
+    color: var(--rb-purple);
+    text-decoration: none;
+}
+
+.rb-library-pagination .page-item.active .page-link {
+    border-color: var(--rb-purple);
+    background: var(--rb-purple);
+    color: white;
+}
+
+.rb-library-pagination .page-item.disabled .page-link {
+    color: var(--rb-muted);
+}
+
 .rb-library-card {
     display: flex;
     gap: 13px;

@@ -244,6 +244,11 @@
                 </tbody>
             </table>
         </div>
+        @if($jobs->hasPages())
+        <div class="jobs-pagination">
+            {{ $jobs->links('pagination::bootstrap-5') }}
+        </div>
+        @endif
     </section>
 </div>
 @endsection

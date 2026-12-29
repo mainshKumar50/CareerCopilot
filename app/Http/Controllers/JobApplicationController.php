@@ -18,7 +18,10 @@ class JobApplicationController extends Controller
 {
     public function index(Request $request): View
     {
-        $jobs = Auth::user()->jobApplications()->latest('applied_at')->get();
+        $jobs = Auth::user()->jobApplications()
+            ->latest('applied_at')
+            ->paginate(20, ['id', 'company_name', 'job_title', 'location', 'status', 'applied_at'])
+            ->withQueryString();
         $suggestedJobTitle = $request->query('job_title');
 
         return view('jobs.index', compact('jobs', 'suggestedJobTitle'));

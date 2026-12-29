@@ -147,7 +147,7 @@
             <div class="ai-analysis-history-list">
                 @forelse($analyses as $analysis)
                 @php
-                $resumeRecord = $resumes->firstWhere('id', $analysis->resume_id);
+                $resumeRecord = $analysis->resume;
                 $resumeTitle = $resumeRecord?->title ?? 'Resume-based analysis';
                 $resumeFileType = strtoupper(pathinfo($resumeRecord?->original_name ?? '', PATHINFO_EXTENSION) ?: 'FILE');
                 @endphp
@@ -362,6 +362,11 @@
                 @endforelse
             </div>
         </div>
+        @if($analyses->hasPages())
+        <div class="ai-analysis-history-pagination">
+            {{ $analyses->links('pagination::bootstrap-5') }}
+        </div>
+        @endif
     </section>
 </div>
 <script>

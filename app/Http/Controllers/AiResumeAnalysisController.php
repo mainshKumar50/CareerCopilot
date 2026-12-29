@@ -16,8 +16,14 @@ class AiResumeAnalysisController extends Controller
 {
     public function index(): View
     {
-        $analyses = Auth::user()->aiAnalyses()->latest()->get();
-        $resumes = Auth::user()->resumes()->latest()->get();
+        $user = Auth::user();
+        $analyses = $user->aiAnalyses()
+            ->with('resume:id,title,original_name')
+            ->latest()
+            ->paginate(10);
+        $resumes = $user->resumes()
+            ->latest()
+            ->get(['id', 'title', 'original_name']);
 
         return view('ai.index', compact('analyses', 'resumes'));
     }
@@ -32,6 +38,14 @@ class AiResumeAnalysisController extends Controller
         $resume = $isUploadedFile
             ? $resumeUploadService->store($user, $request->file('file'), $request->input('title'))
             : $user->resumes()->findOrFail($request->input('resume_id'));
+        $jobTitle = $request->input('job_title');
+        $jobDescription = $request->input('job_description');
+
+        if ($analysisService->findCompletedAnalysis($user, $resume, $jobTitle, $jobDescription)) {
+            return redirect()
+                ->route('ai-analysis.index')
+                ->with('success', 'A saved analysis for this resume and target was reused.');
+        }
 
         try {
             $text = $analysisService->extractResumeText($resume);
@@ -43,8 +57,8 @@ class AiResumeAnalysisController extends Controller
         try {
             $result = $analysisService->analyze(
                 $text,
-                $request->input('job_description'),
-                $request->input('job_title')
+                $jobDescription,
+                $jobTitle
             );
         } catch (GeminiAnalysisException $exception) {
             return redirect()
@@ -55,8 +69,8 @@ class AiResumeAnalysisController extends Controller
 
         $user->aiAnalyses()->create([
             'resume_id' => $resume->id,
-            'job_title' => $request->input('job_title'),
-            'job_description' => $request->input('job_description'),
+            'job_title' => $jobTitle,
+            'job_description' => $jobDescription,
             'overall_score' => $result['overall_score'],
             'match_percentage' => $result['match_percentage'],
             'strengths' => $result['strengths'],

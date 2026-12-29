@@ -217,6 +217,11 @@
                 </tbody>
             </table>
         </div>
+        @if($resumes->hasPages())
+        <div class="resumes-pagination">
+            {{ $resumes->links('pagination::bootstrap-5') }}
+        </div>
+        @endif
     </section>
 </div>
 

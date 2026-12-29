@@ -11,7 +11,10 @@
             <div class="developer-hero-grid">
                 <div class="developer-avatar-column">
                     <div class="developer-avatar">
-                        <img src="{{ asset('Portrait in a Lush Garden Setting (1).png') }}" alt="{{ $developer['name'] }} portrait">
+                        <picture>
+                            <source srcset="{{ asset('Portrait-Lush-Garden.webp') }}" type="image/webp">
+                            <img src="{{ asset('Portrait in a Lush Garden Setting (1).png') }}" alt="{{ $developer['name'] }} portrait">
+                        </picture>
                         <span class="developer-online-dot" aria-label="Available"></span>
                     </div>
                 </div>

@@ -24,6 +24,16 @@ class ApiAiAnalysisController extends Controller
         $resume = $isUploadedFile
             ? $resumeUploadService->store($user, $request->file('file'), $request->input('title'))
             : $user->resumes()->findOrFail($request->input('resume_id'));
+        $jobTitle = $request->input('job_title');
+        $jobDescription = $request->input('job_description');
+
+        $existingAnalysis = $service->findCompletedAnalysis($user, $resume, $jobTitle, $jobDescription);
+        if ($existingAnalysis) {
+            return response()->json([
+                'message' => 'A saved analysis for this resume and target was reused.',
+                'data' => new AiAnalysisResource($existingAnalysis),
+            ]);
+        }
 
         try {
             $resumeText = $service->extractResumeText($resume);
@@ -33,7 +43,7 @@ class ApiAiAnalysisController extends Controller
         }
 
         try {
-            $result = $service->analyze($resumeText, $request->input('job_description'), $request->input('job_title'));
+            $result = $service->analyze($resumeText, $jobDescription, $jobTitle);
         } catch (GeminiAnalysisException $exception) {
             $status = $exception->providerStatus === 429 ? 429 : 502;
 
@@ -42,8 +52,8 @@ class ApiAiAnalysisController extends Controller
 
         $analysis = $user->aiAnalyses()->create([
             'resume_id' => $resume->id,
-            'job_title' => $request->input('job_title'),
-            'job_description' => $request->input('job_description'),
+            'job_title' => $jobTitle,
+            'job_description' => $jobDescription,
             'overall_score' => $result['overall_score'],
             'match_percentage' => $result['match_percentage'],
             'strengths' => $result['strengths'],
@@ -66,7 +76,7 @@ class ApiAiAnalysisController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        return response()->json(['data' => AiAnalysisResource::collection($request->user()->aiAnalyses()->latest()->get())]);
+        return AiAnalysisResource::collection($request->user()->aiAnalyses()->latest()->paginate(10))->response();
     }
 
     public function show(Request $request, int $id): JsonResponse

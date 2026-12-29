@@ -12,7 +12,11 @@ class ApiResumeController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        return response()->json(['data' => ResumeResource::collection($request->user()->resumes()->latest()->get())]);
+        return ResumeResource::collection(
+            $request->user()->resumes()
+                ->latest()
+                ->paginate(20, ['id', 'title', 'original_name', 'mime_type', 'size', 'is_primary'])
+        )->response();
     }
 
     public function store(ResumeRequest $request): JsonResponse

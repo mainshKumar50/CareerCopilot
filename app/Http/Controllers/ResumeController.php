@@ -13,7 +13,9 @@ class ResumeController extends Controller
 {
     public function index()
     {
-        $resumes = Auth::user()->resumes()->latest()->get();
+        $resumes = Auth::user()->resumes()
+            ->latest()
+            ->paginate(20, ['id', 'title', 'original_name', 'is_primary', 'created_at', 'size']);
 
         return view('resumes.index', compact('resumes'));
     }

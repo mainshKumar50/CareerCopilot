@@ -16,15 +16,31 @@ class DashboardController extends Controller
         $resumeBuilderDocuments = ResumeBuilderDocument::query()
             ->where('user_id', $user?->id)
             ->latest('updated_at')
-            ->get();
-        $uploadedResumes = $user?->resumes()->latest()->get() ?? collect();
+            ->limit(2)
+            ->get(['id', 'title', 'updated_at']);
+        $uploadedResumes = $user?->resumes()
+            ->latest()
+            ->limit(2)
+            ->get(['id', 'title', 'original_name']) ?? collect();
         $hasAnyResume = $resumeBuilderDocuments->isNotEmpty() || $uploadedResumes->isNotEmpty();
 
-        $jobs = $user?->jobApplications()->latest('applied_at')->get() ?? collect();
-        $allApplications = $jobs->count();
-        $activeApplications = $jobs->filter(fn ($job) => in_array(strtolower($job->status ?? ''), ['applied', 'saved', 'shortlisted', 'interviewing', 'in progress', 'pending'], true))->count();
-        $waitingInterview = $jobs->filter(fn ($job) => in_array(strtolower($job->status ?? ''), ['interviewing', 'in progress', 'shortlisted'], true))->count();
-        $offerReceived = $jobs->filter(fn ($job) => in_array(strtolower($job->status ?? ''), ['accepted', 'offered'], true))->count();
+        $activeStatuses = ['applied', 'saved', 'shortlisted', 'interviewing', 'in progress', 'pending'];
+        $interviewStatuses = ['interviewing', 'in progress', 'shortlisted'];
+        $offerStatuses = ['accepted', 'offered'];
+        $applicationStats = $user?->jobApplications()
+            ->selectRaw(
+                "COUNT(*) AS total,
+                SUM(CASE WHEN LOWER(COALESCE(status, '')) IN (".implode(', ', array_fill(0, count($activeStatuses), '?')).") THEN 1 ELSE 0 END) AS active,
+                SUM(CASE WHEN LOWER(COALESCE(status, '')) IN (".implode(', ', array_fill(0, count($interviewStatuses), '?')).") THEN 1 ELSE 0 END) AS interviews,
+                SUM(CASE WHEN LOWER(COALESCE(status, '')) IN (".implode(', ', array_fill(0, count($offerStatuses), '?')).') THEN 1 ELSE 0 END) AS offers',
+                [...$activeStatuses, ...$interviewStatuses, ...$offerStatuses]
+            )
+            ->first();
+
+        $allApplications = (int) ($applicationStats?->total ?? 0);
+        $activeApplications = (int) ($applicationStats?->active ?? 0);
+        $waitingInterview = (int) ($applicationStats?->interviews ?? 0);
+        $offerReceived = (int) ($applicationStats?->offers ?? 0);
         $profileScore = min(100, max(0, (int) ($profile?->profile_score ?? 0)));
 
         $firstName = trim(explode(' ', $user?->name ?: 'User')[0] ?? 'User');
@@ -79,33 +95,55 @@ class DashboardController extends Controller
             ['label' => 'Education', 'complete' => filled($profile?->education)],
         ];
 
-        $applicationOverview = collect(range(0, 3))
-            ->map(function (int $weekIndex) use ($jobs): array {
-                $weekStart = now()->startOfWeek()->subWeeks(3 - $weekIndex);
-                $weekEnd = $weekStart->copy()->endOfWeek();
-                $weekJobs = $jobs->filter(function ($job) use ($weekStart, $weekEnd): bool {
-                    return $job->applied_at
-                        && $job->applied_at->greaterThanOrEqualTo($weekStart)
-                        && $job->applied_at->lessThanOrEqualTo($weekEnd);
-                });
-
-                $counts = ['applied' => 0, 'interviews' => 0, 'offers' => 0];
-                foreach ($weekJobs as $job) {
-                    $status = strtolower($job->status ?? '');
-
-                    if (in_array($status, ['accepted', 'offered'], true)) {
-                        $counts['offers']++;
-                    } elseif (in_array($status, ['interviewing', 'in progress', 'shortlisted'], true)) {
-                        $counts['interviews']++;
-                    } else {
-                        $counts['applied']++;
-                    }
-                }
+        $weekPeriods = collect(range(0, 3))
+            ->map(function (int $weekIndex): array {
+                $start = now()->startOfWeek()->subWeeks(3 - $weekIndex);
 
                 return [
+                    'start' => $start,
+                    'end' => $start->copy()->endOfWeek(),
                     'label' => 'Week '.($weekIndex + 1),
-                    ...$counts,
-                    'total' => array_sum($counts),
+                ];
+            });
+
+        $weeklySelects = [];
+        $weeklyBindings = [];
+        foreach ($weekPeriods as $weekIndex => $period) {
+            $dateRange = 'applied_at BETWEEN ? AND ?';
+            $rangeBindings = [$period['start']->toDateString(), $period['end']->toDateString()];
+            $weekPrefix = 'week_'.$weekIndex;
+            $weeklySelects[] = "SUM(CASE WHEN {$dateRange} THEN 1 ELSE 0 END) AS {$weekPrefix}_total";
+            array_push($weeklyBindings, ...$rangeBindings);
+
+            foreach ([
+                'applied' => ['NOT IN', [...$interviewStatuses, ...$offerStatuses]],
+                'interviews' => ['IN', $interviewStatuses],
+                'offers' => ['IN', $offerStatuses],
+            ] as $category => [$operator, $statuses]) {
+                $placeholders = implode(', ', array_fill(0, count($statuses), '?'));
+                $weeklySelects[] = "SUM(CASE WHEN {$dateRange} AND LOWER(COALESCE(status, '')) {$operator} ({$placeholders}) THEN 1 ELSE 0 END) AS {$weekPrefix}_{$category}";
+                array_push($weeklyBindings, ...$rangeBindings, ...$statuses);
+            }
+        }
+
+        $weeklyStats = $user?->jobApplications()
+            ->whereBetween('applied_at', [
+                $weekPeriods->first()['start']->toDateString(),
+                $weekPeriods->last()['end']->toDateString(),
+            ])
+            ->selectRaw(implode(', ', $weeklySelects), $weeklyBindings)
+            ->first();
+
+        $applicationOverview = $weekPeriods
+            ->map(function (array $period, int $weekIndex) use ($weeklyStats): array {
+                $weekPrefix = 'week_'.$weekIndex;
+
+                return [
+                    'label' => $period['label'],
+                    'applied' => (int) data_get($weeklyStats, $weekPrefix.'_applied', 0),
+                    'interviews' => (int) data_get($weeklyStats, $weekPrefix.'_interviews', 0),
+                    'offers' => (int) data_get($weeklyStats, $weekPrefix.'_offers', 0),
+                    'total' => (int) data_get($weeklyStats, $weekPrefix.'_total', 0),
                 ];
             })
             ->all();

@@ -11,9 +11,11 @@ class ApiJobApplicationController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        return response()->json([
-            'data' => JobApplicationResource::collection($request->user()->jobApplications()->latest('applied_at')->get()),
-        ]);
+        return JobApplicationResource::collection(
+            $request->user()->jobApplications()
+                ->latest('applied_at')
+                ->paginate(20, ['id', 'company_name', 'job_title', 'status', 'location', 'job_type', 'applied_at'])
+        )->response();
     }
 
     public function store(JobApplicationRequest $request): JsonResponse

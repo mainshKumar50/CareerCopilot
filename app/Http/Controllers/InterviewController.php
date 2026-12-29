@@ -13,7 +13,11 @@ class InterviewController extends Controller
 {
     public function index(): View
     {
-        $sessions = Auth::user()->interviewSessions()->with('questions.answer')->latest()->get();
+        $sessions = Auth::user()->interviewSessions()
+            ->select(['id', 'role', 'difficulty', 'category', 'total_score'])
+            ->withCount('questions')
+            ->latest()
+            ->paginate(10);
 
         return view('interviews.index', compact('sessions'));
     }
@@ -61,7 +65,16 @@ class InterviewController extends Controller
         ]);
 
         $session = $question->session;
-        $average = (int) round($session->questions()->with('answer')->get()->avg(fn($question) => $question->answer?->score ?? 0));
+        $scoreSummary = $session->questions()
+            ->leftJoin('interview_answers', 'interview_answers.interview_question_id', '=', 'interview_questions.id')
+            ->select([])
+            ->selectRaw('COUNT(interview_questions.id) AS question_count, COALESCE(SUM(interview_answers.score), 0) AS score_total')
+            ->first();
+        $average = (int) round(
+            ($scoreSummary?->question_count ?? 0) > 0
+                ? $scoreSummary->score_total / $scoreSummary->question_count
+                : 0
+        );
         $session->update(['total_score' => $average, 'summary' => 'Interview evaluated.']);
 
         return redirect()->route('interviews.show', $session->id)->with('success', 'Your answer was evaluated successfully.');

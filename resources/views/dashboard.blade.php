@@ -6,12 +6,16 @@
 <div class="jobflow-dashboard-page">
     <div class="dashboard-home">
         <section class="dashboard-home-hero" aria-labelledby="dashboard-home-title">
-            <img
-                class="dashboard-home-hero-image"
-                src="{{ asset('Modern Purple Workspace with Rocket Laptop.png') }}"
-                alt=""
-                aria-hidden="true"
-            >
+            <picture>
+                <source srcset="{{ asset('Modern-Purple-Workspace-Rocket-Laptop.webp') }}" type="image/webp">
+                <img
+                    class="dashboard-home-hero-image"
+                    src="{{ asset('Modern Purple Workspace with Rocket Laptop.png') }}"
+                    alt=""
+                    aria-hidden="true"
+                    fetchpriority="high"
+                >
+            </picture>
             <div class="dashboard-home-hero-content">
                 <span class="dashboard-home-eyebrow">CareerPilot AI</span>
                 <h1 id="dashboard-home-title">Welcome back, <span>{{ $firstName }}!</span></h1>
@@ -211,6 +215,7 @@
                     <span class="dashboard-resume-builder__eyebrow">Career documents</span>
                     <h2 id="dashboard-resume-list-title">Your Resumes</h2>
                 </div>
+                <a class="dashboard-resume-builder__button" href="{{ route('resume-builder.index') }}">View All Resumes <span aria-hidden="true">→</span></a>
                 <a class="dashboard-resume-builder__button" href="{{ route('resume-builder.create') }}">Create Another Resume <span aria-hidden="true">+</span></a>
             </header>
 

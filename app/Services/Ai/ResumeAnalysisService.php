@@ -2,7 +2,9 @@
 
 namespace App\Services\Ai;
 
+use App\Models\AiAnalysis;
 use App\Models\Resume;
+use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -42,6 +44,24 @@ class ResumeAnalysisService
         }
 
         return $this->extractTextFromFile($disk->path($resume->file_path), $resume->mime_type);
+    }
+
+    public function findCompletedAnalysis(
+        User $user,
+        Resume $resume,
+        ?string $jobTitle,
+        ?string $jobDescription
+    ): ?AiAnalysis {
+        return $user->aiAnalyses()
+            ->where('resume_id', $resume->getKey())
+            ->where('job_title', $jobTitle)
+            ->where('job_description', $jobDescription)
+            ->where('status', 'completed')
+            ->whereNotNull('summary')
+            ->where('summary', '<>', '')
+            ->latest('created_at')
+            ->latest('id')
+            ->first();
     }
 
     public function extractTextFromFile(string $path, ?string $mimeType): string

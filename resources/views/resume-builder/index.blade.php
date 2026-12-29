@@ -41,6 +41,11 @@
                 </article>
                 @endforeach
             </div>
+            @if($documents->hasPages())
+            <div class="rb-library-pagination">
+                {{ $documents->links('pagination::bootstrap-5') }}
+            </div>
+            @endif
             @endif
         </main>
     </div>

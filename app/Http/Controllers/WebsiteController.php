@@ -10,28 +10,36 @@ use App\Models\Resume;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class WebsiteController extends Controller
 {
     public function home(): View
     {
-        $totalUsers = User::count();
-        $platformStats = [
-            'users' => $totalUsers,
-            'resumes' => Resume::count(),
-            'applications' => JobApplication::count(),
-        ];
+        $platformMetrics = Cache::remember('home.platform_metrics.v1', now()->addSeconds(60), function (): array {
+            $stats = [
+                'users' => User::count(),
+                'resumes' => Resume::count(),
+                'applications' => JobApplication::count(),
+            ];
 
-        $metricMembers = [
-            'resume-completion' => Resume::query()->distinct()->count('user_id'),
-            'applications' => JobApplication::query()->distinct()->count('user_id'),
-            'interview-practice' => InterviewSession::query()->distinct()->count('user_id'),
-            'ai-analysis' => AiAnalysis::query()
-                ->where('status', 'completed')
-                ->distinct()
-                ->count('user_id'),
-        ];
+            return [
+                'stats' => $stats,
+                'members' => [
+                    'resume-completion' => Resume::query()->distinct()->count('user_id'),
+                    'applications' => JobApplication::query()->distinct()->count('user_id'),
+                    'interview-practice' => InterviewSession::query()->distinct()->count('user_id'),
+                    'ai-analysis' => AiAnalysis::query()
+                        ->where('status', 'completed')
+                        ->distinct()
+                        ->count('user_id'),
+                ],
+            ];
+        });
+        $platformStats = $platformMetrics['stats'];
+        $metricMembers = $platformMetrics['members'];
+        $totalUsers = $platformStats['users'];
 
         $livePlatformMetrics = [
             [
@@ -70,8 +78,12 @@ class WebsiteController extends Controller
         $careerStats = null;
         $workflowRecommendations = null;
         if ($user = auth()->user()) {
+            $user->loadCount([
+                'jobApplications',
+                'interviewSessions',
+                'aiAnalyses as completed_analyses_count' => fn ($query) => $query->where('status', 'completed'),
+            ]);
             $completedAnalyses = $user->aiAnalyses()->where('status', 'completed');
-            $analysisCount = (clone $completedAnalyses)->count();
             $firstAnalysis = (clone $completedAnalyses)
                 ->orderBy('created_at')
                 ->orderBy('id')
@@ -82,10 +94,10 @@ class WebsiteController extends Controller
                 ->first(['overall_score', 'match_percentage', 'role_recommendations']);
 
             $careerStats = [
-                'applications' => $user->jobApplications()->count(),
-                'interviews' => $user->interviewSessions()->count(),
+                'applications' => $user->job_applications_count,
+                'interviews' => $user->interview_sessions_count,
                 'jobMatch' => $latestAnalysis?->match_percentage,
-                'growth' => $analysisCount >= 2 && $firstAnalysis && $latestAnalysis
+                'growth' => $user->completed_analyses_count >= 2 && $firstAnalysis && $latestAnalysis
                     ? $latestAnalysis->overall_score - $firstAnalysis->overall_score
                     : null,
             ];

@@ -22,7 +22,7 @@
     ]
   },
   "resources/css/pages/dashboard.css": {
-    "file": "assets/dashboard-BGnvOWwo.css",
+    "file": "assets/dashboard-CA5sgSWZ.css",
     "src": "resources/css/pages/dashboard.css",
     "isEntry": true,
     "name": "dashboard",
@@ -31,7 +31,7 @@
     ]
   },
   "resources/css/pages/public.css": {
-    "file": "assets/public-D7eNU_JN.css",
+    "file": "assets/public-Crd9dqxE.css",
     "src": "resources/css/pages/public.css",
     "isEntry": true,
     "name": "public",
@@ -40,7 +40,7 @@
     ]
   },
   "resources/css/pages/resume-builder.css": {
-    "file": "assets/resume-builder-b75fjKMM.css",
+    "file": "assets/resume-builder-BFjWpbin.css",
     "src": "resources/css/pages/resume-builder.css",
     "isEntry": true,
     "name": "resume-builder",

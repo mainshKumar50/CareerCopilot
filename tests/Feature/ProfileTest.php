@@ -30,6 +30,19 @@ class ProfileTest extends TestCase
             ->assertSee(route('profile.edit').'#security-settings', false);
     }
 
+    public function test_settings_page_displays_styled_heading(): void
+    {
+        $user = User::factory()->create();
+
+        $this
+            ->actingAs($user)
+            ->get('/profile/edit')
+            ->assertOk()
+            ->assertSee('Account preferences')
+            ->assertSee('settings-page__heading-icon', false)
+            ->assertSee('Secure account');
+    }
+
     public function test_profile_information_can_be_updated(): void
     {
         $user = User::factory()->create();
