@@ -1,0 +1,104 @@
+@media (min-width: 992px) {
+    body.app-shell .jobflow-dashboard-content {
+        font-size: 15px;
+    }
+
+    body.app-shell .jobflow-dashboard-content h1,
+    body.app-shell .jobflow-dashboard-content .jobflow-hero-copy h2 {
+        font-size: 28px;
+        line-height: 1.2;
+    }
+
+    body.app-shell .jobflow-dashboard-content :is(h2, h3, h4, .card-title) {
+        font-size: 18px;
+        line-height: 1.35;
+    }
+
+    body.app-shell .jobflow-dashboard-content :is(p, li, td, th, dd, dt, blockquote, .card-text) {
+        font-size: 15px;
+        line-height: 1.5;
+    }
+
+    body.app-shell .jobflow-dashboard-content :is(
+        .dashboard-home-hero > p,
+        .jobflow-hero-copy > p,
+        .ai-analysis-hero__copy > p,
+        .jobs-page__title > p,
+        .resumes-page__title > p,
+        .skills-page__title > p,
+        .interview-page__title > p,
+        .my-profile-page__title p,
+        .report-page__header p,
+        .settings-page__heading p,
+        .rb-library__heading p,
+        .rb-editor-heading__copy p
+    ) {
+        font-size: 14px;
+        line-height: 1.45;
+    }
+
+    body.app-shell .jobflow-dashboard-content :is(
+        label,
+        .form-label,
+        .ai-analysis-field-label
+    ) {
+        font-size: 13px;
+        line-height: 1.35;
+    }
+
+    body.app-shell .jobflow-dashboard-content :is(
+        input,
+        select,
+        textarea,
+        .form-control,
+        .form-select
+    ) {
+        font-size: 15px;
+        line-height: 1.4;
+    }
+
+    body.app-shell .jobflow-dashboard-content :is(
+        button,
+        .btn,
+        [role="button"],
+        a[class*="button"]
+    ) {
+        font-size: 14px;
+        line-height: 1.25;
+    }
+
+    body.app-shell .jobflow-dashboard-content :is(
+        small,
+        .form-text,
+        .invalid-feedback,
+        .valid-feedback,
+        .helper-text,
+        .form-helper,
+        .ai-analysis-field-hint,
+        .ai-analysis-field-error
+    ) {
+        font-size: 12px;
+        line-height: 1.4;
+    }
+
+    body.app-shell .jobflow-sidebar .jobflow-nav a,
+    body.app-shell .jobflow-sidebar .settings-nav-item {
+        font-size: 14px;
+        line-height: 1.35;
+    }
+
+    body.app-shell .jobflow-sidebar .btn,
+    body.app-shell .jobflow-header-bar button {
+        font-size: 14px;
+    }
+
+    body.app-shell .jobflow-header-bar input {
+        font-size: 15px;
+    }
+
+    body.app-shell .jobflow-sidebar .jobflow-user-chip strong,
+    body.app-shell .jobflow-header-bar .jobflow-user-mini-card strong {
+        font-size: 15px;
+        line-height: 1.35;
+    }
+}
