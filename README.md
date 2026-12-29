@@ -70,3 +70,35 @@ Analysis history, extracted profile details, recommended roles, skill gaps, and 
 ## Wasmer deployment
 
 The root `Anybuild` file keeps Wasmer's detected Laravel build and `public/` server. Its post-deploy command clears stale Laravel configuration before running production migrations with `php artisan migrate --force --no-interaction`. Configure `APP_KEY`, `DB_CONNECTION=mysql`, and the Laravel `DB_*` connection variables as Wasmer environment variables; the MySQL connection accepts Wasmer's `DB_NAME` when `DB_DATABASE` is unset. Never commit production secrets.
+
+## Render deployment
+
+The root `Dockerfile` builds the Vite assets with Node 20 and runs Laravel 12 on PHP 8.3 with Apache. Apache serves `public/` and listens on Render's `PORT`. The container entrypoint requires `APP_KEY` and MySQL connection settings, creates the public storage link, applies production migrations, caches the Laravel configuration/routes/views, and then starts Apache. The health check endpoint is `/up`.
+
+Create a Render **Web Service** from this repository and select the Docker runtime. Keep the Dockerfile path as `./Dockerfile`, leave the build/start commands at their Docker defaults, set the health-check path to `/up`, and attach a persistent disk at `/var/www/html/storage` (at least 1 GB to start). Render's filesystem is otherwise ephemeral, and this application stores resumes and profile photos on local Laravel disks. Persistent disks require a paid web service and limit the service to one instance.
+
+The application currently defaults to MySQL. Render provides managed PostgreSQL, not managed MySQL; keep the existing database behavior by deploying Render's MySQL private-service template with its required disk, or use another reachable MySQL service. Use the MySQL service's internal host and credentials below. Migrating to Render Postgres would be a separate database migration. Set these environment variables in the web service:
+
+| Variable | Value |
+| --- | --- |
+| `APP_NAME` | `CareerPilot AI` |
+| `APP_ENV` | `production` |
+| `APP_DEBUG` | `false` |
+| `APP_KEY` | Generate once with `php artisan key:generate --show`; add the full output as a secret and keep it stable across deploys. |
+| `APP_URL` | Your public Render service URL, including `https://`. |
+| `DB_CONNECTION` | `mysql` |
+| `DB_HOST` | MySQL host |
+| `DB_PORT` | MySQL port, usually `3306` |
+| `DB_DATABASE` | MySQL database name |
+| `DB_USERNAME` | MySQL user |
+| `DB_PASSWORD` | MySQL password (secret) |
+| `SESSION_DRIVER` | `database` |
+| `CACHE_STORE` | `file` |
+| `QUEUE_CONNECTION` | `sync` |
+| `FILESYSTEM_DISK` | `local` |
+| `LOG_CHANNEL` | `stderr` |
+| `LOG_LEVEL` | `info` |
+| `SESSION_SECURE_COOKIE` | `true` |
+
+`GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and mail settings are optional and should only be set if those integrations are enabled. Store all credentials in Render environment settings, not in Git. For Google sign-in, set the callback URL to `https://<your-render-host>/auth/google/callback`.
+# CareerCopilot
