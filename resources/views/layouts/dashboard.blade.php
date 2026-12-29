@@ -135,11 +135,15 @@ $mobileMoreNav = [
                 @endif
             </nav>
 
+            @include('partials.pwa-install', ['placement' => 'sidebar'])
+
             <form method="POST" action="{{ route('logout') }}" class="mt-auto">
                 @csrf
                 <button type="submit" class="btn btn-outline-light w-100">Logout</button>
             </form>
         </aside>
+
+        @include('partials.pwa-install', ['placement' => 'mobile'])
 
         <main class="jobflow-main-panel">
             <div class="jobflow-header-bar">
@@ -249,7 +253,6 @@ $mobileMoreNav = [
     </div>
 
     @include('partials.toast-notifications')
-    @include('partials.pwa-install')
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {

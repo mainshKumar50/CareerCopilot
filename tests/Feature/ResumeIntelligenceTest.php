@@ -51,11 +51,16 @@ class ResumeIntelligenceTest extends TestCase
             ->get('/ai-analysis')
             ->assertOk()
             ->assertSee('AI Resume Analysis')
-            ->assertSee('Or upload a new resume')
+            ->assertSee('Upload New Resume')
             ->assertSee('Analyze Resume')
-            ->assertSee('Recommended job profiles')
-            ->assertSee('Skill gaps and learning recommendations')
-            ->assertSee('Career roadmap')
+            ->assertSee('Previous Analyses')
+            ->assertSee('View Analysis')
+            ->assertSee('Resume Score')
+            ->assertSee('Professional Summary')
+            ->assertSee('Recommended Job Roles')
+            ->assertSee('Technical Skills')
+            ->assertSee('Missing Skills')
+            ->assertSee('Career Roadmap')
             ->assertSee('Uploaded engineer resume')
             ->assertSee('Local resume-based analysis');
 
@@ -70,6 +75,29 @@ class ResumeIntelligenceTest extends TestCase
             ->get(route('jobs.index', ['job_title' => $analysis->role_recommendations[0]['role_title']]))
             ->assertOk()
             ->assertSee('value="'.$analysis->role_recommendations[0]['role_title'].'"', false);
+    }
+
+    public function test_ai_analysis_page_renders_the_requested_heading_and_form_fields(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get('/ai-analysis')
+            ->assertOk()
+            ->assertSee('AI Resume Analysis')
+            ->assertSee('Understand your strengths, identify skill gaps, and discover suitable career opportunities.')
+            ->assertDontSee('Start a resume analysis')
+            ->assertSee('Select Saved Resume')
+            ->assertSee('Upload New Resume')
+            ->assertSee('Choose from My Resumes')
+            ->assertSee('Supported: PDF, DOCX, TXT')
+            ->assertSee('Max size: 5MB')
+            ->assertSee('Resume Name')
+            ->assertSee('Target Job Title')
+            ->assertSee('Target Job Description')
+            ->assertSee('Previous Analyses')
+            ->assertSee('Analysis Date')
+            ->assertSee('Score')
+            ->assertSee('Match')
+            ->assertSee('Action');
     }
 
     public function test_ai_analysis_page_uploads_and_analyzes_a_resume_in_one_submission(): void
@@ -150,7 +178,7 @@ class ResumeIntelligenceTest extends TestCase
         $this->get(route('ai-analysis.index'))
             ->assertOk()
             ->assertSee('Backend Developer')
-            ->assertSee('Resume score explanation')
+        ->assertSee('Resume Score')
             ->assertSee('Days 1-30')
             ->assertSee('Soft skills')
             ->assertSee('A backend-focused profile grounded in the supplied resume.');

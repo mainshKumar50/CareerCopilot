@@ -1,10 +1,10 @@
 {
   "resources/css/app.css": {
-    "file": "assets/app-BQ3PMhl0.css",
+    "file": "assets/app-DK7i8jDp.css",
     "src": "resources/css/app.css"
   },
   "resources/css/pages/app.css": {
-    "file": "assets/app-DVmLLTT4.css",
+    "file": "assets/app-nkkhaVLm.css",
     "src": "resources/css/pages/app.css",
     "isEntry": true,
     "name": "app",
@@ -13,7 +13,7 @@
     ]
   },
   "resources/css/pages/auth.css": {
-    "file": "assets/auth-3raBAie9.css",
+    "file": "assets/auth-D-UlGvjq.css",
     "src": "resources/css/pages/auth.css",
     "isEntry": true,
     "name": "auth",
@@ -22,7 +22,7 @@
     ]
   },
   "resources/css/pages/dashboard.css": {
-    "file": "assets/dashboard-PGI4n97F.css",
+    "file": "assets/dashboard-BGnvOWwo.css",
     "src": "resources/css/pages/dashboard.css",
     "isEntry": true,
     "name": "dashboard",
@@ -31,7 +31,7 @@
     ]
   },
   "resources/css/pages/public.css": {
-    "file": "assets/public-EDzQv7Cs.css",
+    "file": "assets/public-D7eNU_JN.css",
     "src": "resources/css/pages/public.css",
     "isEntry": true,
     "name": "public",
@@ -49,7 +49,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-BRiin9xV.js",
+    "file": "assets/app-DvkBTp6g.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true

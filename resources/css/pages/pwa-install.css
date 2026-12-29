@@ -48,7 +48,52 @@
     display: none;
 }
 
+.app-shell .jobflow-sidebar .pwa-install--sidebar {
+    position: static;
+    z-index: auto;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    flex: 0 0 auto;
+    margin: auto 0 12px;
+}
+
+.app-shell .jobflow-sidebar .pwa-install--sidebar summary {
+    padding: 11px 12px;
+    font-size: 0.88rem;
+}
+
+.app-shell .jobflow-sidebar .pwa-install--sidebar .pwa-install__content {
+    padding: 0 12px 12px;
+}
+
+.app-shell .pwa-install--mobile {
+    right: 12px;
+    left: 12px;
+    width: min(21rem, calc(100vw - 24px));
+    margin-inline: auto;
+}
+
+.app-shell .pwa-install--mobile[hidden] {
+    display: none !important;
+}
+
+@media (min-width: 992px) {
+    .app-shell .pwa-install--mobile {
+        display: none !important;
+    }
+}
+
 @media (max-width: 991.98px) {
+    .app-shell .jobflow-sidebar .pwa-install--sidebar {
+        display: none !important;
+    }
+
+    .app-shell .pwa-install--mobile:not([hidden]) {
+        display: block;
+        bottom: calc(82px + env(safe-area-inset-bottom));
+    }
+
     .pwa-install {
         right: 12px;
         bottom: calc(82px + env(safe-area-inset-bottom));
@@ -56,6 +101,13 @@
 }
 
 @media (max-width: 575.98px) {
+    .app-shell .pwa-install--mobile:not([hidden]) {
+        right: 8px;
+        left: 8px;
+        bottom: calc(78px + env(safe-area-inset-bottom));
+        width: min(20rem, calc(100vw - 16px));
+    }
+
     .pwa-install {
         right: 8px;
         bottom: calc(78px + env(safe-area-inset-bottom));
