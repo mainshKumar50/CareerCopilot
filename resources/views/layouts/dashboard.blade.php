@@ -135,27 +135,6 @@ $mobileMoreNav = [
                 @endif
             </nav>
 
-            <div id="installAppCard" class="install-app-card" hidden>
-                <div class="install-app-card__panel">
-                    <button type="button" class="install-app-card__dismiss" id="dismissInstallAppCard" aria-label="Dismiss install app card">×</button>
-                    <div class="install-app-card__top">
-                        <div class="install-app-card__logo">
-                            <img src="{{ asset('favicon-192.png') }}" alt="CareerPilot AI logo">
-                        </div>
-                        <div class="install-app-card__meta">
-                            <span class="install-app-card__eyebrow">GET THE APP</span>
-                            <h6>Install CareerPilot AI</h6>
-                        </div>
-                    </div>
-                    <p class="install-app-card__description">Get faster access to your career tools. Install the app on your device.</p>
-                    <button type="button" id="installAppBtn" class="install-app-card__button" aria-label="Install CareerPilot AI">
-                        <span class="install-app-card__button-icon" aria-hidden="true">↓</span>
-                        Install app
-                    </button>
-                    <div class="install-app-card__footer">Quick access, anytime.</div>
-                </div>
-            </div>
-
             <form method="POST" action="{{ route('logout') }}" class="mt-auto">
                 @csrf
                 <button type="submit" class="btn btn-outline-light w-100">Logout</button>
@@ -269,87 +248,11 @@ $mobileMoreNav = [
         </div>
     </div>
 
-    <div class="mobile-install-popup" id="mobileInstallPopup" role="dialog" aria-modal="false" aria-labelledby="mobileInstallTitle" hidden>
-        <button type="button" class="mobile-install-popup__dismiss" id="dismissMobileInstallPopup" aria-label="Dismiss install app popup">×</button>
-        <div class="mobile-install-popup__logo">
-            <img src="{{ asset('favicon-192.png') }}" alt="Career Copilot logo">
-        </div>
-        <div class="mobile-install-popup__content">
-            <span class="mobile-install-popup__eyebrow">Career Copilot</span>
-            <h3 id="mobileInstallTitle">Install our app</h3>
-            <p>Install our app for a better experience.</p>
-        </div>
-        <button type="button" id="mobileInstallAppBtn" class="mobile-install-popup__button" aria-label="Install Career Copilot">
-            Install App
-        </button>
-    </div>
-
     @include('partials.toast-notifications')
+    @include('partials.pwa-install')
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            const installCard = document.getElementById('installAppCard');
-            const installBtn = document.getElementById('installAppBtn');
-            const dismissBtn = document.getElementById('dismissInstallAppCard');
-            const installKey = 'careerpilot-install-dismissed';
-
-            if (installCard && installBtn) {
-                const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-                const wasDismissed = localStorage.getItem(installKey) === '1';
-
-                if (isStandalone || wasDismissed) {
-                    installCard.hidden = true;
-                } else {
-                    installCard.hidden = false;
-                }
-
-                let deferredPrompt = null;
-
-                installBtn.addEventListener('click', function() {
-                    if (window.careerCopilotInstallPrompt) {
-                        window.careerCopilotInstallPrompt.prompt();
-                        window.careerCopilotInstallPrompt.userChoice.finally(function() {
-                            window.careerCopilotInstallPrompt = null;
-                        });
-                        return;
-                    }
-
-                    installBtn.innerHTML = '<span class="install-app-card__button-icon" aria-hidden="true">☰</span> Use browser menu';
-                    installBtn.setAttribute('title', 'Use your browser menu and choose Add to Home Screen');
-                    installBtn.dataset.mode = 'manual';
-                    installCard.dataset.mode = 'manual';
-                });
-
-                const hideInstallCard = function() {
-                    installCard.hidden = true;
-                    localStorage.setItem(installKey, '1');
-                };
-
-                if (dismissBtn) {
-                    dismissBtn.addEventListener('click', hideInstallCard);
-                }
-
-                window.addEventListener('beforeinstallprompt', function(event) {
-                    event.preventDefault();
-                    window.careerCopilotInstallPrompt = event;
-                    installBtn.innerHTML = '<span class="install-app-card__button-icon" aria-hidden="true">↓</span> Install app';
-                    installBtn.removeAttribute('title');
-                    delete installBtn.dataset.mode;
-                    installCard.dataset.mode = 'prompt';
-                });
-
-                window.addEventListener('appinstalled', function() {
-                    hideInstallCard();
-                });
-
-                if (!('beforeinstallprompt' in window) || window.matchMedia('(display-mode: standalone)').matches) {
-                    installBtn.innerHTML = '<span class="install-app-card__button-icon" aria-hidden="true">☰</span> Use browser menu';
-                    installBtn.setAttribute('title', 'Use your browser menu and choose Add to Home Screen');
-                    installBtn.dataset.mode = 'manual';
-                    installCard.dataset.mode = 'manual';
-                }
-            }
-
             const trigger = document.querySelector('[data-mobile-more-trigger]');
             const sheet = document.getElementById('mobileMoreSheet');
             const backdrop = document.getElementById('mobileMoreBackdrop');
@@ -438,65 +341,6 @@ $mobileMoreNav = [
                 });
             });
 
-            const mobileInstallPopup = document.getElementById('mobileInstallPopup');
-            const mobileInstallBtn = document.getElementById('mobileInstallAppBtn');
-            const dismissMobileInstallPopup = document.getElementById('dismissMobileInstallPopup');
-
-            const showMobileInstallPopup = () => {
-                mobileInstallPopup.hidden = false;
-                document.body.classList.add('mobile-install-popup-open');
-            };
-
-            const hideMobileInstallPopup = () => {
-                mobileInstallPopup.hidden = true;
-                localStorage.setItem('careerpilot-mobile-install-dismissed', '1');
-                document.body.classList.remove('mobile-install-popup-open');
-            };
-
-            dismissMobileInstallPopup.addEventListener('click', hideMobileInstallPopup);
-
-            const isMobileDevice = window.matchMedia('(max-width: 991.98px)').matches;
-            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-            const wasMobileInstallDismissed = localStorage.getItem('careerpilot-mobile-install-dismissed') === '1';
-
-            mobileInstallBtn.addEventListener('click', function() {
-                if (window.careerCopilotInstallPrompt) {
-                    window.careerCopilotInstallPrompt.prompt();
-                    window.careerCopilotInstallPrompt.userChoice.finally(function() {
-                        window.careerCopilotInstallPrompt = null;
-                    });
-                    return;
-                }
-
-                mobileInstallBtn.innerHTML = 'Use browser menu';
-                mobileInstallBtn.setAttribute('title', 'Use your browser menu and choose Add to Home Screen');
-                mobileInstallPopup.dataset.mode = 'manual';
-            });
-
-            window.addEventListener('beforeinstallprompt', function(event) {
-                event.preventDefault();
-                window.careerCopilotInstallPrompt = event;
-                mobileInstallBtn.innerHTML = 'Install App';
-                mobileInstallBtn.removeAttribute('title');
-                delete mobileInstallBtn.dataset.mode;
-                mobileInstallPopup.dataset.mode = 'prompt';
-
-                if (isMobileDevice && !wasMobileInstallDismissed && !isStandalone) {
-                    showMobileInstallPopup();
-                }
-            });
-
-            window.addEventListener('appinstalled', function() {
-                hideMobileInstallPopup();
-            });
-
-            if (isMobileDevice && !isStandalone && !wasMobileInstallDismissed) {
-                showMobileInstallPopup();
-            }
-
-            if ('serviceWorker' in navigator) {
-                navigator.serviceWorker.register("{{ asset('sw.js') }}").catch(function() {});
-            }
         });
     </script>
 </body>

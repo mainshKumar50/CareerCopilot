@@ -1,135 +1,192 @@
-# CareerPilot AI Interview Questions and Answers
+# CareerPilot AI: Laravel Developer Interview Preparation
 
-## 1) Basic Questions
+This guide is written against the current repository. It distinguishes actual behavior from unfinished integrations so you can explain the project without overstating it.
 
-### Q1: What is CareerPilot AI?
+## One-minute introduction
 
-A: CareerPilot AI is a Laravel-based web application designed to help job seekers manage their personal career growth. It centralizes resume management, AI-based resume analysis, skill tracking, job applications, and interview preparation in one place. The platform helps users improve their profile, organize opportunities, and prepare better for interviews.
+> I built CareerPilot AI, a Laravel 12 application that helps job seekers manage their career workflow in one place. Users can maintain a profile and skills, upload resumes, create a structured resume, track job applications they enter, practice interviews, and analyze resume content. The UI is server-rendered with Blade and Vite, while the project also exposes a separate Sanctum-protected JSON API. Resume analysis can call Gemini when configured and falls back to local analysis when it is unavailable. Laravel handles authentication, validation, sessions, and data access; user records are tied to the authenticated account, and admin routes have a separate role middleware. I also made the site installable as a PWA with a protected dashboard start route and a non-sensitive offline fallback. The runtime currently defaults to MySQL, and the app is packaged for Railway with a Dockerfile.
 
-### Q2: Why did you build this project?
+## Three-minute explanation
 
-A: I built it because many job seekers use scattered tools for resume writing, tracking applications, assessing skill gaps, and preparing for interviews. The idea behind CareerPilot AI was to create one dashboard where a user can manage everything in a structured and efficient way. It reduces chaos and helps users make better career decisions.
+> CareerPilot AI is a career-management web application for job seekers, students, and early-career professionals. It addresses a practical problem: resumes, job applications, skills, and interview preparation are often kept in separate tools. The project gives a user one account and dashboard for those activities.
+>
+> The backend is Laravel 12 on PHP 8.2 or newer. It follows Laravel's MVC approach: routes dispatch to module controllers, Form Requests or controller validation check inputs, Eloquent models persist data, and Blade renders the pages. The frontend is Blade with Bootstrap and project CSS, Alpine.js, and Vite. The web UI uses Laravel's session guard and CSRF middleware. There is also a JSON API whose protected endpoints use Sanctum tokens.
+>
+> A registered user receives the normal `user` role, profile, and settings. The dashboard reads that user's own records, including applications, resumes, analyses, and interviews. Job applications are manually entered tracking records; they are not scraped or fetched from an external job board. Admins have a separate protected dashboard for application-wide statistics and can toggle user active status.
+>
+> Resume files can be analyzed. The application extracts text from supported formats: PDF extraction uses Poppler, DOCX is read from its XML, and text files are read as text. When `GEMINI_API_KEY` is configured, the AI service can use Gemini; if it is not configured or fails, the app uses local resume-based analysis. The saved analysis includes structured profile information, role recommendations, skill gaps, and a roadmap. The resume builder is a separate structured-document workflow and can render a PDF using DomPDF. Interview practice stores sessions, questions, and submitted answers.
+>
+> For production, the current Railway config builds the root Dockerfile, which builds Vite assets and runs Laravel on PHP 8.3 Apache. The health endpoint is `/up`; the container entrypoint runs migrations and optimization before Apache starts. The runtime is configured for MySQL, database-backed sessions, file cache, and synchronous queues. On Railway I would keep secrets in variables, enable Secure cookies over HTTPS, and attach durable storage or use object storage for uploaded files. The PWA starts at `/dashboard`, so a valid Laravel session resumes the user's own dashboard; expired or logged-out sessions go through Laravel's login flow. The service worker does not cache private pages.
 
-### Q3: What problem does it solve?
+## Why I developed it / real-world problem
 
-A: It solves the problem of fragmented career management. Users typically keep resumes in different files, track applications in spreadsheets, and prepare for interviews without structured feedback. CareerPilot AI brings these tasks together and adds AI-driven insight to improve decision-making.
+- Job seekers often split resume versions, application tracking, skill gaps, and interview prep among several files and services.
+- CareerPilot centralizes those tasks into one account and makes progress visible.
+- It gives a structured place to record job applications and interview practice rather than claiming to be a job board.
+- Resume analysis can turn resume text into actionable skill and role suggestions; local fallback lets the app return a basic analysis without a Gemini key.
+- The target audience is job seekers broadly. The code defines `user` and `admin` roles, not a distinct student role.
 
-### Q4: Which technologies did you use?
+## Technologies and architecture
 
-A: I used Laravel 12 with PHP for the backend, Blade templates for views, SQLite for local development, and Bootstrap 5 for styling. I also used CSS custom styling for a premium SaaS design, and the app supports authentication using Laravel Breeze. For AI-related features, the app integrates with external AI services or AI-driven analysis logic depending on the implementation.
+- PHP 8.2+; Railway image uses PHP 8.3.
+- Laravel 12, Eloquent, Blade, Form Requests, and Laravel web/session middleware.
+- Bootstrap, application CSS, Alpine.js, Vite, and JavaScript.
+- MySQL is the runtime default; the PHPUnit suite uses in-memory SQLite.
+- Laravel Sanctum for protected API requests; Socialite for optional Google sign-in.
+- Gemini API for optional resume analysis; Poppler for PDF text extraction; DomPDF for generated resume PDFs.
+- Dockerfile + Apache deployment selected by `railway.json`; `/up` is the configured health check.
 
-### Q5: What are the main features of the project?
+See [the project audit and flowcharts](../docs/CAREERPILOT_PROJECT_AUDIT.md) for verified features, diagrams, PWA details, database map, and deployment caveats.
 
-A: The main features are user authentication, dashboard overview, skills tracking, resume upload and management, AI resume analysis, job application tracking, interview preparation, admin dashboard, and public landing pages. It also includes profile management and contact support functionality.
+## Database relationship explanation
 
-### Q6: What is your role in the project?
+- A user has one profile and one settings record.
+- A user has many uploaded resumes, resume-builder documents, job applications, AI analyses, and interview sessions.
+- Profiles and skills use a many-to-many pivot; skill proficiency is stored on the pivot.
+- An AI analysis belongs to a user and can refer to a resume.
+- Interview sessions contain question/answer data.
+- Laravel support tables include sessions, password-reset tokens, cache/locks, queues, and Sanctum personal access tokens.
+- Migrations define the schema; tests use SQLite in memory, so production database compatibility should be verified against MySQL (or PostgreSQL only after adding its PHP PDO driver).
 
-A: I designed and built the full application from the backend to the frontend, including the database design, models, controllers, views, authentication flow, and UI redesign. I also focused on making the application user-friendly and responsive.
+## Authentication, jobs, AI, API, mail, and deployment
 
-### Q7: How is this different from a normal job portal?
+- **Authentication:** registration hashes passwords and fixes the role to `user`; login uses Laravel's session guard, rate limiting, optional Remember Me, and session-ID regeneration. Logout invalidates the session and returns to login. Production defaults Secure cookies on; Railway should set `SESSION_SECURE_COOKIE=true` and HTTPS.
+- **Job applications:** the user submits a form with company, title, status, location, job type, dates, URL, salary, and notes. Laravel stores the record for that user; the jobs page shows tracking. No external job-search provider is currently registered.
+- **AI:** the user selects/uploads a resume and optional job context. The app extracts text, optionally calls Gemini, stores normalized analysis results, and falls back to local analysis if Gemini is not configured/usable. Scanned-image OCR is not implemented.
+- **API integration:** `/api/login` and `/api/register` return JSON auth data; private API endpoints use `auth:sanctum`. The API is a separate surface; do not claim the Blade UI stores bearer tokens in localStorage.
+- **Email:** a successful web job-tracker submission sends separate messages to the configured site-admin address and the signed-in user's account email. For real delivery, configure `MAIL_MAILER=resend`, `RESEND_API_KEY`, a Resend-verified `MAIL_FROM_ADDRESS`, and `JOB_APPLICATION_ADMIN_EMAIL`; `.env.example` keeps `MAIL_MAILER=log` for safe local defaults. Password reset routes exist, but verification routes are not enforced because `User` does not implement `MustVerifyEmail`. The JSON API job endpoint does not send the tracker emails.
+- **Notifications and queues:** a `notifications` table/model exists and the dashboard layout counts unread records. There is no dedicated notifications web route in the route list. Queue tables exist, but `QUEUE_CONNECTION=sync` means queued work runs synchronously, and the production container command does not start a worker.
+- **Railway:** `railway.json` selects the Dockerfile and `/up` health check. The Docker image builds Vite assets with Node 20, runs PHP 8.3 Apache, and uses `pdo_mysql`. The entrypoint runs migrations and Laravel optimization before `apache2-foreground`. MySQL is the current default. For PostgreSQL, add `libpq-dev` + `pdo_pgsql`, set `DB_CONNECTION=pgsql`, map Railway `PG*` variables into Laravel `DB_*`, and test migrations. Uploaded files need a Railway volume or object storage to survive container replacement.
+- **Security:** Laravel sessions/cookies, password hashing, CSRF, login rate limiting, auth middleware, admin role checks, and Sanctum protect the relevant flows. Private pages are not cached by the PWA service worker.
 
-A: This is not just a job board. It is a personal career growth platform. It helps users improve their resumes, track application progress, monitor skills, and prepare for interviews rather than just listing opportunities. It is more of a personal productivity and decision-support tool for career growth.
+## Challenges and honest answers
 
-### Q8: Who is the target audience?
+**Challenge: keeping user records private.**
+I used user-owned Eloquent relations and protected routes, and the resume-builder feature test checks that one user cannot open another user's document. I would continue applying owner-scoped lookups to every ID-based API endpoint.
 
-A: The target audience is job seekers, early-career professionals, career switchers, and people seeking to improve their hiring readiness. It can also be useful for recruiters or admins monitoring platform usage and user activity.
+**Challenge: AI availability.**
+The AI provider is optional, so the project has a local resume-analysis fallback and records the analysis source. I tested both the configured/failure and no-key paths. For production I would also monitor provider timeouts and cost.
 
-### Q9: Why did you choose Laravel?
+**Challenge: durable deployment storage.**
+Container filesystems can disappear when a service is replaced. The current app uses local Laravel storage for uploaded files, so Railway needs a persistent volume or object storage. I would verify upload/download behavior after a redeploy.
 
-A: Laravel is a strong choice for this project because it provides a clean MVC structure, built-in authentication, routing, validation, and database migration support. It speeds up development and keeps the project maintainable, especially for an application that has several related modules like users, jobs, resumes, and skills.
+**Challenge: PWA security and offline behavior.**
+I made the app launch into the authenticated route, retained Laravel session authentication, and limited the worker cache to static assets and a generic offline page. That avoids returning stale private dashboards after logout.
 
-### Q10: What was the biggest challenge in building it?
+**Known test follow-up:** the full suite currently has one failure at `tests/Feature/ResumeIntelligenceTest.php:58`: it expects “Recommended Job Profiles” on `/dashboard` after an AI analysis. Mention this as an identified test gap, not as a verified working dashboard card, until the expectation or page integration is reconciled.
 
-A: The biggest challenge was creating a full, consistent product experience while maintaining real functionality. It required integrating multiple feature modules into one dashboard, ensuring responsive design, and handling authentication, validation, and data consistency correctly.
+## 30 technical interview questions and answers
 
-## 2) Technical Questions
+### Laravel routes and controllers
 
-### Q11: Can you explain the project architecture?
+**1. How does a request reach a page in Laravel?**
+The route maps an HTTP method and URL to a controller. For example, `GET /dashboard` maps to `DashboardController@index`; middleware runs before the controller, and the controller returns a Blade view.
 
-A: The project follows the standard Laravel MVC architecture. Routes define endpoints, controllers handle logic, models represent database entities, and Blade views render the user interface. The app is organized around modules such as users, resumes, skills, jobs, interviews, AI analysis, and admin support.
+**2. What is the difference between a route and a controller?**
+A route declares where a request goes. A controller performs the request's application work. CareerPilot keeps public pages in `WebsiteController` and modules such as job tracking and resumes in their own controllers.
 
-### Q12: Which models are important in your project?
+**3. Why use a Form Request?**
+A Form Request groups validation and request authorization instead of putting every rule in a controller. CareerPilot uses requests such as `LoginRequest`, `JobApplicationRequest`, and `ResumeRequest`.
 
-A: The key models include User, Resume, Skill, JobApplication, Interview, AIAnalysis, and ContactMessage. Each model maps to a database table and handles the corresponding business logic and relationship operations.
+**4. What is middleware?**
+Middleware checks or transforms a request before the controller. CareerPilot uses Laravel's `auth` middleware for private pages, Sanctum authentication for private API routes, and its own `admin` alias for admin routes.
 
-### Q13: What are the main database tables?
+### Authentication and authorization
 
-A: Some of the main tables include users, resumes, skills, jobs, interviews, ai_analyses, contact_messages, and possibly password reset tokens and email verification tables, which are handled by Laravel built-in auth. These tables store the user profile, application pipeline, resume documents, skill data, and feedback records.
+**5. How does browser login work?**
+`LoginRequest` validates email/password and rate-limits attempts. It calls `Auth::attempt` with the Remember Me checkbox, and `AuthenticatedSessionController` regenerates the session ID before redirecting to the intended URL or dashboard.
 
-### Q14: How are the relationships designed?
+**6. What happens when someone logs out?**
+The web guard logs out, the session is invalidated, the CSRF token is regenerated, and the user is redirected to `/login`. A later request to `/dashboard` is unauthenticated and is redirected to login.
 
-A: The relationships are designed as typical Laravel relationships. For example, a User has many resumes, many job applications, and many skills. A resume may belong to a user. A job application belongs to a user and may have a status and metadata such as company, job title, date, and URL. Skills can be linked to a user through a pivot table if they are stored as a many-to-many relationship.
+**7. What does Remember Me do?**
+The login form sends a boolean to Laravel's session guard. When selected, Laravel can use its remember token/cookie to restore authentication beyond the regular session lifetime. The application does not put passwords or browser session tokens in localStorage.
 
-### Q15: How does authentication work in this project?
+**8. How is a dashboard protected?**
+`/dashboard` is behind Laravel's authentication middleware. The PWA's start URL is `/dashboard`, so an unauthenticated first launch is sent to login rather than exposing the dashboard.
 
-A: Authentication is handled by Laravel Breeze or Laravel’s built-in authentication system. It includes login, registration, logout, password reset, email verification, and protected routes for authenticated users. Only logged-in users can access the dashboard and protected modules, while guest users can access the public pages.
+**9. How are admin permissions different from user authentication?**
+Authentication proves who the user is. `AdminMiddleware` then checks `User::isAdmin()` and returns 403 otherwise. The role is set to `user` by normal registration, so a public registration request cannot choose `admin`.
 
-### Q16: How did you protect routes?
+**10. How is CSRF handled?**
+Browser forms include `@csrf` and use Laravel's web middleware, which validates the CSRF token for state-changing requests. API clients use their API auth mechanism instead of the browser form flow.
 
-A: I use Laravel middleware such as auth and guest. For protected sections, the routes are grouped under authenticated middleware or route guards. This ensures that unauthorized users cannot access dashboard pages or sensitive actions like profile updates and resume management.
+### Eloquent, data, and validation
 
-### Q17: Explain your controller structure.
+**11. Give examples of Eloquent relationships in this project.**
+`User` has one profile and settings, and has many resumes, job applications, resume-builder documents, AI analyses, and interview sessions. A profile is connected to multiple skills through a pivot table.
 
-A: Each module has its own controller or controller methods, such as DashboardController, ResumeController, SkillsController, JobsController, InterviewsController, AIAnalysisController, and AdminController. The controllers validate incoming request data, interact with models, and return views with data for the Blade templates.
+**12. Why use a pivot table for profile skills?**
+A profile can have many skills and each skill can belong to many profiles. The `profile_skill` table stores that link plus user-specific proficiency data such as `proficiency_level`.
 
-### Q18: What does the dashboard controller do?
+**13. What do migrations do?**
+Migrations are version-controlled PHP descriptions of schema changes. CareerPilot has migrations for users/sessions, resumes, job applications, AI analyses, interview data, profile skills, notifications, and builder documents. Deployment runs `php artisan migrate --force`.
 
-A: The dashboard controller aggregates data across modules. It collects profile score, resume count, number of applications, average interview score, recent applications, interviews, and AI analysis results. It then passes all this information to the dashboard view for display in summary cards and charts or tables.
+**14. How do you validate a job application?**
+The web flow uses the job application request/controller path. It validates fields such as company, title, status, and date before creating or updating a record associated with the authenticated user.
 
-### Q19: How do you handle validation and errors?
+**15. How do you avoid leaking another user's record?**
+Use an owner-scoped query/relation rather than a global `Model::find($id)`, then return 404/deny if the record isn't owned. The resume-builder feature test checks that another user's document ID returns 404; I would apply the same check to every private web/API endpoint.
 
-A: Laravel validation is used for incoming requests. For example, the app validates required fields like company name, job title, email, and password. If validation fails, Laravel returns the form with errors, and the Blade view displays the error messages. This helps maintain data quality and makes the app more user-friendly.
+### Jobs, resumes, and AI
 
-### Q20: How is the AI feature implemented?
+**16. Is CareerPilot a job board?**
+No. The verified job module stores and tracks applications a user enters. The route list does not show an external job-search provider or listing import integration.
 
-A: The project uses an AI-powered analysis flow to evaluate resumes or job fit. In a typical implementation, the user submits a resume and job target information, the app sends that data to an AI service or model, and the result is processed and displayed in the dashboard. The analysis can include suggestions, match score, missing skills, and improvements for ATS compatibility.
+**17. How are uploaded resumes processed?**
+The resume is validated and stored with metadata. PDF text extraction uses Poppler's `pdftotext`; DOCX text is read from its XML; plain text is read directly. Scanned-image OCR is not implemented.
 
-### Q21: Can you explain the job application flow?
+**18. How does the AI analysis flow work?**
+The user selects a resume and optional target role/job description. The analysis service extracts text, optionally calls Gemini, normalizes profile/match/skill-gap/roadmap data, and saves an `AiAnalysis`. If Gemini is missing or fails, local analysis can be saved instead.
 
-A: The user enters the company name, role, status, date, location, and job URL. The application is saved to the jobs table. The dashboard then aggregates these records, shows recent applications, and tracks their status across stages such as Applied, Shortlisted, Interviewing, or Rejected.
+**19. What does `GEMINI_API_KEY` control?**
+It enables the optional Gemini provider path. Without a usable key the app can label and persist a local resume-based analysis; it should not be described as a live Gemini result.
 
-### Q22: How is the resume logic handled?
+**20. How does the JSON API authenticate?**
+The API registration/login endpoints return JSON auth data, and protected routes use `auth:sanctum`. Tests create a Sanctum token and send it as a bearer token. The Blade web app remains session-authenticated.
 
-A: Resume records are usually stored with metadata like title, uploaded file name, file path, and upload date. The system allows users to organize multiple versions of their CV and identify the primary one. AI analysis can then use the selected resume and the target role to generate recommendations.
+**21. How do you create or download a formatted resume?**
+The resume builder stores a structured `ResumeBuilderDocument` separate from uploaded `Resume` records. The project can preview/download it as PDF using DomPDF; tests cover create/update, ownership, and PDF response.
 
-### Q23: What is the role of the admin module?
+**22. How does interview practice work?**
+An authenticated user submits a role, category, and difficulty. The application creates an active `InterviewSession` and persists interview questions; feature tests check three question records are created and answers can be submitted. Do not claim that these questions come from an external LLM unless a configured provider is verified.
 
-A: The admin module provides analytics and moderation features. Admins can view user statistics, active users, resume counts, and AI analysis activity. They can also review contact messages or support queries sent through the public contact form.
+### Mail, queues, and PWA
 
-### Q24: How does the project use database relationships in practice?
+**23. Does the app send real email by default?**
+No. The sample environment uses `MAIL_MAILER=log`, which logs the message instead of delivering it. The job tracker has separate admin/applicant emails; configure Resend, a verified sender, and the admin address in Railway for actual delivery.
 
-A: If a user has many skills, the project can use a user_skills pivot table. If a user has many job applications and resumes, those are simple one-to-many relationships. These relationships allow the app to query all relevant user data in a clean and efficient way while keeping the database normalized.
+**24. What is the current notification/queue setup?**
+There is a notifications table/model and an unread count in the dashboard layout. Queue tables exist, but `QUEUE_CONNECTION=sync` means queued work runs synchronously, and the production container command does not start a worker.
 
-### Q25: What are the benefits of this project in a real-world scenario?
+**25. What makes this a PWA?**
+It has a linked manifest with app name/icons/standalone mode, a registered service worker, an install affordance, and HTTPS-compatible app metadata. It launches at `/dashboard`.
 
-A: It reduces manual admin work, improves career readiness, organizes job-seeking tasks, and gives users objective AI insights. From a business perspective, it creates a strong SaaS-like product with multiple monetization opportunities such as subscription plans, premium AI reports, and analytics upgrades.
+**26. What is cached by the service worker?**
+Only the offline fallback and public static assets such as built CSS/JS and icons. Navigation requests are network-first and use a generic offline page if the request fails. It never caches authenticated page responses or API data.
 
-## 3) Practical Follow-Up Questions
+**27. How do you install it on iPhone?**
+Open the HTTPS site in Safari, tap Share, and choose Add to Home Screen. iOS Safari does not provide Chrome's `beforeinstallprompt` event, so the app provides manual instructions instead.
 
-### Q26: Show me the code where a user submits a job application. How does it work?
+### Deployment, security, and testing
 
-A: In the controller, I would define a store method that validates the request data. Then I would create a new JobApplication using the authenticated user ID and save the fields such as company name, role, status, and date. After saving, the app redirects back to the jobs page or dashboard with a success message.
+**28. How is the application deployed on Railway?**
+`railway.json` selects the Dockerfile and `/up` health check. The Docker build compiles Vite with Node 20, installs PHP 8.3/Composer dependencies and `pdo_mysql`, then Apache serves Laravel. The entrypoint runs migrations/optimization before `apache2-foreground`.
 
-### Q27: What happens if the job application form has invalid data?
+**29. Can the existing image connect to Railway PostgreSQL?**
+Not as currently built. The Laravel config has a `pgsql` connection, but the Dockerfile installs `pdo_mysql` only. PostgreSQL requires `libpq-dev`, `pdo_pgsql`, `DB_CONNECTION=pgsql`, matching `DB_*` variables, and database-engine migration tests. The current runtime default is MySQL.
 
-A: Laravel validation triggers automatically. The request fails validation and the user is redirected back to the form with the error messages. This prevents bad data from entering the database and keeps the application secure and predictable.
+**30. What automated testing and security checks are in place?**
+Feature tests cover registration/login/password reset, API lifecycle, modules, resume intelligence, and builder ownership/PDF output. Auth uses hashed passwords, rate limiting, regenerated sessions, HttpOnly/SameSite cookies, and CSRF; the PWA does not persist auth in localStorage. The full suite currently has one AI dashboard text assertion failure at `tests/Feature/ResumeIntelligenceTest.php:58`, which I would resolve before a release.
 
-### Q28: What happens if the AI analysis service fails?
+## Desktop and mobile verification checklist
 
-A: The app should handle failures gracefully. I would wrap the AI request in try-catch logic. If the external API fails, the app would show a friendly message like “AI analysis is temporarily unavailable” and store a fallback state or log the error for later debugging.
-
-### Q29: How would you debug a broken dashboard page?
-
-A: I would first check whether the controller is passing the required data to the view. Then I would inspect the Blade file for missing variables, route issues, or incorrect conditionals. Finally, I would run Laravel’s logs and use feature tests to confirm the page loads correctly.
-
-### Q30: How would you improve this project further?
-
-A: I would add real AI integration with OpenAI or a custom API, improve analytics with charts, support resume parsing, add subscriptions, implement notifications, and build stronger admin moderation. I would also add more automated tests to cover the core flows and edge cases.
-
-## Short Interview Closing Statement
-
-A: My project is a complete career management platform built with Laravel. It combines user management, resume analysis, skill tracking, applications, and AI insights into a single workflow. The biggest strengths are the structured architecture, modular design, and the fact that it solves a real problem for job seekers while still being scalable and maintainable.
-
-## Final Candidate Summary
-
-I built CareerPilot AI to help users manage their job search and career growth more efficiently. The project uses Laravel, PHP, Blade, Bootstrap, and a premium design system. It includes authentication, database relationships, AI-assisted analysis, admin tools, and modern UI patterns. I focused on making it both functional and professional, while keeping the code organized and scalable.
+- Test public home, login, registration, and dashboard at 320, 390, 768, and desktop widths; check horizontal scrolling and controls obscured by the install affordance.
+- On Android Chrome over HTTPS, confirm Chrome exposes Install app and the installed app launches `/dashboard`.
+- On iPhone, install through Safari Share → Add to Home Screen; close/reopen before session expiry, then test logout and expiry.
+- On Desktop Chrome, install from the native prompt/menu and verify standalone launch.
+- Use DevTools Application → Manifest and Service Workers to inspect the manifest, icons, scope, active worker, and cache list.
+- With the network disabled, confirm a navigation shows the generic offline page and private pages/API payloads are absent from Cache Storage.
+- Verify cookies have `Secure`, `HttpOnly`, and `SameSite=Lax` in production HTTPS; check remember-me and ordinary-session expiry separately.
+- Test unauthorized web/API requests, cross-user IDs, admin access as a normal user, CSRF rejection, and logout followed by a protected request.
+- Redeploy Railway and verify database migrations, `/up`, login, profile images, resume upload/download, and file persistence.

@@ -3,6 +3,7 @@
 @import "./home.css";
 @import "./developer.css";
 @import "./notifications.css";
+@import "./pwa-install.css";
 
 /* Home-only floating navigation pill */
 .is-homepage {

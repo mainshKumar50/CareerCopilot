@@ -1,9 +1,9 @@
 {
-    "name": "Career Copilot",
-    "short_name": "CareerCopilot",
+    "name": "CareerPilot AI",
+    "short_name": "CareerPilot",
     "description": "AI-powered career growth planner for resumes, interviews, and job applications.",
     "id": "/",
-    "start_url": "/",
+    "start_url": "/dashboard",
     "scope": "/",
     "display": "standalone",
     "display_override": ["window-controls-overlay", "standalone"],

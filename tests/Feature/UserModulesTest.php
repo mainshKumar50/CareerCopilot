@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\JobApplicationSubmitted;
 use App\Models\AiAnalysis;
 use App\Models\InterviewSession;
 use App\Models\JobApplication;
@@ -9,6 +10,7 @@ use App\Models\Resume;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -524,5 +526,56 @@ class UserModulesTest extends TestCase
             ->assertOk()
             ->assertSee('Example Company')
             ->assertSee('Product Designer');
+    }
+
+    public function test_job_application_submission_emails_admin_and_applicant(): void
+    {
+        Mail::fake();
+        config(['mail.job_application_admin_address' => 'owner@example.test']);
+
+        $user = User::factory()->create([
+            'name' => 'Jane Applicant',
+            'email' => 'jane@example.test',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('jobs.store'), [
+                'company_name' => 'Example Company',
+                'job_title' => 'Product Designer',
+                'status' => 'Applied',
+            ])
+            ->assertRedirect(route('jobs.index'))
+            ->assertSessionHas('success');
+
+        Mail::assertSent(JobApplicationSubmitted::class, 2);
+        Mail::assertSent(JobApplicationSubmitted::class, fn (JobApplicationSubmitted $mail): bool => $mail->adminNotification
+            && $mail->hasTo('owner@example.test')
+            && $mail->jobApplication->company_name === 'Example Company'
+            && str_contains($mail->render(), 'Jane Applicant'));
+        Mail::assertSent(JobApplicationSubmitted::class, fn (JobApplicationSubmitted $mail): bool => ! $mail->adminNotification
+            && $mail->hasTo('jane@example.test')
+            && $mail->jobApplication->user->name === 'Jane Applicant'
+            && str_contains($mail->render(), 'Product Designer'));
+    }
+
+    public function test_job_application_submission_warns_when_admin_email_is_not_configured(): void
+    {
+        Mail::fake();
+        config(['mail.job_application_admin_address' => null]);
+
+        $user = User::factory()->create(['email' => 'jane@example.test']);
+
+        $this->actingAs($user)
+            ->post(route('jobs.store'), [
+                'company_name' => 'Example Company',
+                'job_title' => 'Product Designer',
+                'status' => 'Applied',
+            ])
+            ->assertRedirect(route('jobs.index'))
+            ->assertSessionHas('warning');
+
+        Mail::assertSent(JobApplicationSubmitted::class, 1);
+        Mail::assertSent(JobApplicationSubmitted::class, fn (JobApplicationSubmitted $mail): bool => ! $mail->adminNotification
+            && $mail->hasTo('jane@example.test'));
     }
 }

@@ -59,6 +59,11 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
 # CareerPilot
 
+## Project audit and interview preparation
+
+- [Verified architecture, feature audit, PWA, deployment notes, and flowcharts](docs/CAREERPILOT_PROJECT_AUDIT.md)
+- [Code-based Laravel interview introduction and 30 questions](interview-prep/CareerPilot-AI-Interview-Questions-and-Answers.md)
+
 ## Resume Intelligence
 
 Authenticated users can upload PDF, DOCX, or TXT resumes and run an analysis with or without a target job description. When `GEMINI_API_KEY` is configured, CareerPilot uses Gemini for structured resume extraction, role recommendations, skill matching, and career-roadmap generation. Without a working Gemini configuration, it labels and saves a local resume-based analysis instead.
@@ -66,6 +71,10 @@ Authenticated users can upload PDF, DOCX, or TXT resumes and run an analysis wit
 PDF text extraction requires Poppler's `pdftotext` executable. The project Docker image installs it through `poppler-utils`. DOCX files are read from their document XML; scanned/image-only PDFs are not OCR-processed and must contain selectable text.
 
 Analysis history, extracted profile details, recommended roles, skill gaps, and learning roadmaps are stored on each user's existing AI analysis records.
+
+## Job application email notifications
+
+When an authenticated user saves a job-application tracker entry, CareerPilot sends separate notification emails to the configured site administrator and that user's account email. Set `MAIL_MAILER=resend`, `RESEND_API_KEY`, `MAIL_FROM_ADDRESS` (a sender address verified in Resend), and `JOB_APPLICATION_ADMIN_EMAIL` in Railway. Keep the API key in Railway secrets, never in Git. If email delivery fails or the admin address is missing, the entry is still saved and the user sees a warning. The JSON API job endpoint does not send these emails.
 
 ## Wasmer deployment
 
@@ -101,4 +110,3 @@ The application currently defaults to MySQL. Render provides managed PostgreSQL,
 | `SESSION_SECURE_COOKIE` | `true` |
 
 `GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and mail settings are optional and should only be set if those integrations are enabled. Store all credentials in Render environment settings, not in Git. For Google sign-in, set the callback URL to `https://<your-render-host>/auth/google/callback`.
-# CareerCopilot

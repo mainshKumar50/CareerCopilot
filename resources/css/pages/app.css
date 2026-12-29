@@ -1,5 +1,6 @@
 @import "../../../public/css/careerpilot.css";
 @import "./notifications.css";
+@import "./pwa-install.css";
 
 @tailwind base;
 @tailwind components;

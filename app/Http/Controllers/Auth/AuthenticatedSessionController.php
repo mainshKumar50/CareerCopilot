@@ -42,6 +42,6 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerateToken();
 
-        return redirect('/')->with('success', 'You have been signed out successfully.');
+        return redirect()->route('login')->with('success', 'You have been signed out successfully.');
     }
 }

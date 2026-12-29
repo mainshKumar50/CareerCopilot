@@ -96,6 +96,7 @@
     @endunless
 
     @include('partials.toast-notifications')
+    @include('partials.pwa-install')
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {

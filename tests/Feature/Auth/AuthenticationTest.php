@@ -30,6 +30,26 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('dashboard', absolute: false));
     }
 
+    public function test_login_session_survives_requests_and_logout_removes_dashboard_access(): void
+    {
+        $user = User::factory()->create();
+
+        $this->get('/dashboard')->assertRedirect('/login');
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+            'remember' => '1',
+        ])->assertRedirect(route('dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+        $this->get('/dashboard')->assertOk();
+
+        $this->post('/logout')->assertRedirect('/login');
+        $this->assertGuest();
+        $this->get('/dashboard')->assertRedirect('/login');
+    }
+
     public function test_users_can_not_authenticate_with_invalid_password(): void
     {
         $user = User::factory()->create();
@@ -82,6 +102,6 @@ class AuthenticationTest extends TestCase
         $response = $this->actingAs($user)->post('/logout');
 
         $this->assertGuest();
-        $response->assertRedirect('/');
+        $response->assertRedirect('/login');
     }
 }
