@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\View\View;
+use Resend\Exceptions\ErrorException as ResendErrorException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class JobApplicationController extends Controller
@@ -76,15 +77,51 @@ class JobApplicationController extends Controller
         try {
             Mail::to($recipient)->send(new JobApplicationSubmitted($jobApplication, $adminNotification));
         } catch (TransportExceptionInterface $exception) {
+            $providerError = $exception->getPrevious();
+
+            while ($providerError !== null && ! ($providerError instanceof ResendErrorException)) {
+                $providerError = $providerError->getPrevious();
+            }
+
+            $errorMessage = $providerError instanceof ResendErrorException
+                ? $providerError->getErrorMessage()
+                : $exception->getMessage();
+
             Log::error('Job application notification email failed.', [
                 'job_application_id' => $jobApplication->getKey(),
                 'recipient_type' => $adminNotification ? 'admin' : 'applicant',
-                'exception' => $exception,
+                'mailer' => config('mail.default'),
+                'http_status' => $providerError instanceof ResendErrorException ? $providerError->getErrorCode() : null,
+                'provider_error_type' => $providerError instanceof ResendErrorException ? $providerError->getErrorType() : null,
+                'error' => $this->redactMailError($errorMessage),
+                'exception_class' => $exception::class,
             ]);
 
             return false;
         }
 
         return true;
+    }
+
+    private function redactMailError(string $message): string
+    {
+        $apiKey = config('services.resend.key');
+        if (is_string($apiKey) && $apiKey !== '') {
+            $message = str_replace($apiKey, '[REDACTED]', $message);
+        }
+
+        return preg_replace(
+            [
+                '/\bre_[A-Za-z0-9_-]+\b/i',
+                '/\bBearer\s+\S+/i',
+                '/\b(authorization|api[_-]?key)\b\s*[:=]\s*[^,\s]+/i',
+            ],
+            [
+                '[REDACTED]',
+                'Bearer [REDACTED]',
+                '$1=[REDACTED]',
+            ],
+            $message,
+        ) ?? 'Mail transport failed; provider error details were redacted.';
     }
 }

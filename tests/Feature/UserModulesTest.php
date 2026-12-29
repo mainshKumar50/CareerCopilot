@@ -10,8 +10,12 @@ use App\Models\Resume;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Mail\PendingMail;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Resend\Exceptions\ErrorException as ResendErrorException;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\TestCase;
 
 class UserModulesTest extends TestCase
@@ -577,5 +581,64 @@ class UserModulesTest extends TestCase
         Mail::assertSent(JobApplicationSubmitted::class, 1);
         Mail::assertSent(JobApplicationSubmitted::class, fn (JobApplicationSubmitted $mail): bool => ! $mail->adminNotification
             && $mail->hasTo('jane@example.test'));
+    }
+
+    public function test_resend_failure_is_logged_safely_and_does_not_undo_saved_application(): void
+    {
+        $apiKey = 'TEST_KEY_DO_NOT_LOG';
+        config([
+            'mail.job_application_admin_address' => 'owner@example.test',
+            'services.resend.key' => $apiKey,
+        ]);
+
+        $adminSend = \Mockery::mock(PendingMail::class);
+        $adminSend->shouldReceive('send')
+            ->once()
+            ->andThrow(new TransportException(
+                'Resend request failed',
+                403,
+                new ResendErrorException([
+                    'message' => "Domain is not verified; key {$apiKey}",
+                    'name' => 'validation_error',
+                    'statusCode' => 403,
+                ]),
+            ));
+
+        $applicantSend = \Mockery::mock(PendingMail::class);
+        $applicantSend->shouldReceive('send')->once()->andReturnNull();
+
+        Mail::shouldReceive('to')
+            ->once()
+            ->with('owner@example.test')
+            ->andReturn($adminSend);
+        Mail::shouldReceive('to')
+            ->once()
+            ->with('jane@example.test')
+            ->andReturn($applicantSend);
+        Log::shouldReceive('error')
+            ->once()
+            ->with('Job application notification email failed.', \Mockery::on(
+                fn (array $context): bool => $context['http_status'] === 403
+                    && $context['provider_error_type'] === 'validation_error'
+                    && str_contains($context['error'], 'Domain is not verified')
+                    && ! str_contains($context['error'], $apiKey),
+            ));
+
+        $user = User::factory()->create(['email' => 'jane@example.test']);
+
+        $this->actingAs($user)
+            ->post(route('jobs.store'), [
+                'company_name' => 'Example Company',
+                'job_title' => 'Product Designer',
+                'status' => 'Applied',
+            ])
+            ->assertRedirect(route('jobs.index'))
+            ->assertSessionHas('warning');
+
+        $this->assertDatabaseHas('job_applications', [
+            'user_id' => $user->id,
+            'company_name' => 'Example Company',
+            'job_title' => 'Product Designer',
+        ]);
     }
 }
