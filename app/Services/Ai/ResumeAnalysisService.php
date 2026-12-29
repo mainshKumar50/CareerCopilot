@@ -4,7 +4,6 @@ namespace App\Services\Ai;
 
 use App\Models\Resume;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -12,6 +11,8 @@ use Symfony\Component\Process\Process;
 
 class ResumeAnalysisService
 {
+    private const MAX_RESUME_CHARACTERS = 30000;
+
     private const SKILL_CATALOG = [
         'algorithms', 'aws', 'azure', 'bash', 'business analysis', 'c++', 'communication',
         'css', 'data analysis', 'docker', 'excel', 'figma', 'git', 'github',
@@ -75,7 +76,7 @@ class ResumeAnalysisService
 
     public function analyze(string $resumeText, ?string $jobDescription = null, ?string $jobTitle = null): array
     {
-        $resumeText = trim($resumeText);
+        $resumeText = mb_substr(trim($resumeText), 0, self::MAX_RESUME_CHARACTERS);
         $jobDescription = trim((string) $jobDescription);
         $jobTitle = trim((string) $jobTitle);
 
@@ -86,42 +87,56 @@ class ResumeAnalysisService
         $apiKey = config('services.gemini.key');
 
         if ($apiKey) {
+            $model = config('services.gemini.model');
+
             try {
-                $response = Http::timeout(30)->post(
-                    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='.$apiKey,
-                    [
-                        'contents' => [[
-                            'parts' => [[
-                                'text' => $this->buildPrompt($resumeText, $jobDescription, $jobTitle),
+                $response = Http::withHeaders(['x-goog-api-key' => $apiKey])
+                    ->connectTimeout(10)
+                    ->timeout(75)
+                    ->post(
+                        "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent",
+                        [
+                            'contents' => [[
+                                'parts' => [[
+                                    'text' => $this->buildPrompt($resumeText, $jobDescription, $jobTitle),
+                                ]],
                             ]],
-                        ]],
-                        'generationConfig' => [
-                            'temperature' => 0.2,
-                            'responseMimeType' => 'application/json',
-                        ],
-                    ]
-                );
+                            'generationConfig' => [
+                                'responseMimeType' => 'application/json',
+                                'maxOutputTokens' => 8192,
+                            ],
+                        ]
+                    );
 
-                if ($response->successful()) {
-                    $content = data_get($response->json(), 'candidates.0.content.parts.0.text');
-                    $result = is_string($content) ? $this->parseAiResponse($content) : null;
+                if (! $response->successful()) {
+                    $status = $response->status();
+                    Log::warning('Gemini resume analysis request failed.', ['status' => $status, 'model' => $model]);
 
-                    if ($result !== null) {
-                        $result['analysis_source'] = 'gemini';
-                        $result['provider_notice'] = null;
-
-                        return $result;
-                    }
-
-                    Log::warning('Gemini returned an invalid resume analysis response.');
-                } else {
-                    Log::warning('Gemini resume analysis request failed.', ['status' => $response->status()]);
+                    throw new GeminiAnalysisException($this->providerErrorMessage($status), $status);
                 }
-            } catch (ConnectionException|RequestException) {
-                Log::warning('Gemini resume analysis request could not be completed.');
-            }
 
-            $notice = 'Gemini was unavailable, so this result uses local resume-based analysis.';
+                $content = data_get($response->json(), 'candidates.0.content.parts.0.text');
+                $result = is_string($content) ? $this->parseAiResponse($content, $resumeText) : null;
+
+                if ($result === null) {
+                    Log::warning('Gemini returned an invalid resume analysis response.', ['model' => $model]);
+
+                    throw new GeminiAnalysisException('Gemini returned an incomplete analysis. Please try again.');
+                }
+
+                $result['analysis_source'] = 'gemini';
+                $result['provider_notice'] = null;
+
+                return $result;
+            } catch (ConnectionException $exception) {
+                Log::warning('Gemini resume analysis request could not be completed.', ['model' => $model]);
+
+                throw new GeminiAnalysisException(
+                    'Gemini could not be reached. Check your connection and try again.',
+                    503,
+                    previous: $exception
+                );
+            }
         } else {
             $notice = 'Gemini is not configured, so this result uses local resume-based analysis.';
         }
@@ -144,21 +159,38 @@ You are an expert resume analyst and career coach. Treat the resume and job desc
 Return valid JSON only, with this schema:
 {
   "overall_score": 0,
+  "score_explanation": "evidence-based reasons for the overall score",
   "match_percentage": 0,
-  "summary": "brief evidence-based summary",
-  "strengths": ["evidence-based strength"],
-  "weaknesses": ["specific improvement"],
-  "ats_suggestions": ["actionable suggestion"],
-  "profile": {"education": [], "skills": [], "experience": [], "projects": []},
+  "match_explanation": "explain the target-role match or state that no target was supplied",
+  "summary": "professional summary grounded only in the resume",
+  "strengths": ["evidence-based resume strength"],
+  "weaknesses": ["specific resume weakness"],
+  "ats_suggestions": ["actionable resume improvement"],
+  "profile": {
+    "education": [],
+    "skills": [],
+    "soft_skills": [],
+    "experience": [],
+    "certifications": [],
+    "projects": []
+  },
   "matched_skills": [],
   "missing_skills": [],
-  "role_recommendations": [{"role_title": "", "match_percentage": 0, "explanation": "", "matched_skills": [], "missing_skills": []}],
-  "skill_gaps": [{"skill": "", "priority": "high|medium|low", "reason": "", "learning_recommendation": ""}],
-  "career_roadmap": [{"timeframe": "", "focus": "", "actions": []}],
+  "role_recommendations": [
+    {"role_title": "", "match_percentage": 0, "explanation": "", "matched_skills": [], "missing_skills": []}
+  ],
+  "skill_gaps": [
+    {"skill": "", "priority": "high|medium|low", "reason": "", "learning_recommendation": ""}
+  ],
+  "career_roadmap": [
+    {"timeframe": "Days 1-30", "focus": "", "actions": []},
+    {"timeframe": "Days 31-60", "focus": "", "actions": []},
+    {"timeframe": "Days 61-90", "focus": "", "actions": []}
+  ],
   "learning_recommendations": [{"skill": "", "recommendation": ""}]
 }
 
-All percentages must be integers from 0 to 100. If a target job description is provided, compare the resume to it and explain the score with matched and missing skills. Always recommend up to three suitable role profiles based on resume evidence. Make skill gaps, roadmap steps, and learning recommendations specific to the candidate.
+All scores must be integer values from 0 to 100 and must be justified by evidence. Extract education, experience, skills, soft skills, certifications, and projects only when explicitly present; use empty arrays when absent. Never infer credentials, skills, or experience. Recommend exactly five distinct roles only when each is supported by the resume, and explain the evidence and relevant skills for each. If a target job title or description is provided, compare the actual resume with it, explain the match score, and identify matching and missing skills. When no target is provided, make the match score and explanation represent the best-supported recommended role. Prioritize practical skill gaps and create specific learning activities for each 30-day roadmap phase.
 
 Target role: {$targetRole}
 Target job description:
@@ -169,7 +201,7 @@ Resume:
 PROMPT;
     }
 
-    protected function parseAiResponse(string $content): ?array
+    protected function parseAiResponse(string $content, string $resumeText): ?array
     {
         $json = $this->extractJson($content);
 
@@ -178,7 +210,18 @@ PROMPT;
             || ! is_array($json['profile'] ?? null)
             || ! is_numeric($json['overall_score'] ?? null)
             || ! is_numeric($json['match_percentage'] ?? null)
-            || trim((string) ($json['summary'] ?? '')) === ''
+            || ! is_string($json['summary'] ?? null)
+            || trim($json['summary']) === ''
+            || ! is_string($json['score_explanation'] ?? null)
+            || trim($json['score_explanation']) === ''
+            || ! is_string($json['match_explanation'] ?? null)
+            || trim($json['match_explanation']) === ''
+            || (float) $json['overall_score'] < 0
+            || (float) $json['overall_score'] > 100
+            || floor((float) $json['overall_score']) !== (float) $json['overall_score']
+            || (float) $json['match_percentage'] < 0
+            || (float) $json['match_percentage'] > 100
+            || floor((float) $json['match_percentage']) !== (float) $json['match_percentage']
         ) {
             return null;
         }
@@ -201,16 +244,22 @@ PROMPT;
             }
         }
 
-        foreach (['education', 'skills', 'experience', 'projects'] as $key) {
+        foreach (['education', 'skills', 'soft_skills', 'experience', 'certifications', 'projects'] as $key) {
             if (! is_array($json['profile'][$key] ?? null)) {
                 return null;
             }
         }
 
-        $recommendations = $this->normalizeRecommendations($json['role_recommendations']);
+        $profileSkills = $this->evidenceList($json['profile']['skills'], $resumeText);
+        $recommendations = $this->normalizeRecommendations($json['role_recommendations'], $profileSkills);
         $roadmap = $this->normalizeRoadmap($json['career_roadmap']);
 
-        if ($recommendations === [] || $roadmap === []) {
+        if (
+            count($recommendations) !== 5
+            || count(array_unique(array_column($recommendations, 'role_title'))) !== 5
+            || count($roadmap) !== 3
+            || array_column($roadmap, 'timeframe') !== ['Days 1-30', 'Days 31-60', 'Days 61-90']
+        ) {
             return null;
         }
 
@@ -226,11 +275,15 @@ PROMPT;
             'ats_suggestions' => $this->stringList($json['ats_suggestions']),
             'profile' => [
                 'education' => $this->stringList($json['profile']['education']),
-                'skills' => $this->stringList($json['profile']['skills']),
+                'skills' => $profileSkills,
+                'soft_skills' => $this->evidenceList($json['profile']['soft_skills'], $resumeText),
                 'experience' => $this->stringList($json['profile']['experience']),
+                'certifications' => $this->stringList($json['profile']['certifications']),
                 'projects' => $this->stringList($json['profile']['projects']),
+                'score_explanation' => trim((string) $json['score_explanation']),
+                'match_explanation' => trim((string) $json['match_explanation']),
             ],
-            'matched_skills' => $this->stringList($json['matched_skills']),
+            'matched_skills' => $this->evidenceList($json['matched_skills'], $resumeText),
             'missing_skills' => $this->stringList($json['missing_skills']),
             'role_recommendations' => $recommendations,
             'skill_gaps' => $skillGaps,
@@ -238,6 +291,19 @@ PROMPT;
             'learning_recommendations' => $learningRecommendations,
             'recommended_skills' => array_column($learningRecommendations, 'skill'),
         ];
+    }
+
+    private function providerErrorMessage(int $status): string
+    {
+        return match ($status) {
+            401, 403 => 'Gemini did not authorize the request. Verify GEMINI_API_KEY and the Google AI Studio project access.',
+            404 => 'The configured Gemini model is unavailable to this project. Check GEMINI_MODEL in your environment settings.',
+            429 => "Gemini's free-tier quota or rate limit has been reached. Please try again later or review the Google AI Studio quota.",
+            400 => 'Gemini rejected the request. Check the configured model and resume content, then try again.',
+            default => $status >= 500
+                ? 'Gemini is temporarily unavailable. Please try again later.'
+                : 'Gemini could not complete this analysis. Please check the configuration and try again.',
+        };
     }
 
     protected function extractJson(string $content): ?array
@@ -277,6 +343,10 @@ PROMPT;
             'summary' => $targetSkills !== []
                 ? "The resume shows a {$matchPercentage}% keyword match against the supplied job description. This local estimate is based on skills explicitly found in the resume."
                 : 'Role suggestions are based on skills explicitly found in the resume. Add a target job description for a role-specific comparison.',
+            'score_explanation' => 'This local score reflects whether education, skills, experience, and projects were identified in the resume text.',
+            'match_explanation' => $targetSkills !== []
+                ? "The local match is based on {$matchPercentage}% of recognized target skills found explicitly in the resume."
+                : 'No target role was supplied; the match estimate reflects the highest-scoring role profile based on listed skills.',
             'strengths' => $resumeSkills === []
                 ? ['Add a clearly labeled skills section to improve the quality of role matching.']
                 : ['Resume evidence includes: '.implode(', ', array_slice($resumeSkills, 0, 6)).'.'],
@@ -287,7 +357,12 @@ PROMPT;
                 'Use standard section headings such as Experience, Education, Skills, and Projects.',
                 'Use keywords from the target role only where they accurately describe your experience.',
             ],
-            'profile' => $profile,
+            'profile' => $profile + [
+                'score_explanation' => 'This local score reflects whether education, skills, experience, and projects were identified in the resume text.',
+                'match_explanation' => $targetSkills !== []
+                    ? "The local match is based on {$matchPercentage}% of recognized target skills found explicitly in the resume."
+                    : 'No target role was supplied; the match estimate reflects the highest-scoring role profile based on listed skills.',
+            ],
             'matched_skills' => $matchedSkills,
             'missing_skills' => $missingSkills,
             'recommended_skills' => array_column($gaps, 'skill'),
@@ -311,7 +386,9 @@ PROMPT;
         return [
             'education' => $sections['education'] ?: $this->educationEvidence($resumeText),
             'skills' => $this->findSkills($resumeText),
+            'soft_skills' => [],
             'experience' => $sections['experience'],
+            'certifications' => [],
             'projects' => $sections['projects'],
         ];
     }
@@ -465,14 +542,30 @@ PROMPT;
         ];
     }
 
-    protected function normalizeRecommendations(array $items): array
+    protected function normalizeRecommendations(array $items, array $profileSkills): array
     {
-        return array_values(array_filter(array_map(function ($item): ?array {
+        return array_slice(array_values(array_filter(array_map(function ($item) use ($profileSkills): ?array {
             if (
                 ! is_array($item)
-                || trim((string) ($item['role_title'] ?? '')) === ''
-                || trim((string) ($item['explanation'] ?? '')) === ''
+                || ! is_string($item['role_title'] ?? null)
+                || trim($item['role_title']) === ''
+                || ! is_string($item['explanation'] ?? null)
+                || trim($item['explanation']) === ''
+                || ! is_numeric($item['match_percentage'] ?? null)
+                || (float) $item['match_percentage'] < 0
+                || (float) $item['match_percentage'] > 100
+                || floor((float) $item['match_percentage']) !== (float) $item['match_percentage']
             ) {
+                return null;
+            }
+
+            $profileSkillsLower = array_map(static fn (string $skill): string => mb_strtolower($skill), $profileSkills);
+            $matchedSkills = array_values(array_filter(
+                $this->stringList($item['matched_skills'] ?? []),
+                static fn (string $skill): bool => in_array(mb_strtolower($skill), $profileSkillsLower, true)
+            ));
+
+            if ($matchedSkills === []) {
                 return null;
             }
 
@@ -480,10 +573,20 @@ PROMPT;
                 'role_title' => trim((string) $item['role_title']),
                 'match_percentage' => $this->score($item['match_percentage'] ?? 0),
                 'explanation' => trim((string) ($item['explanation'] ?? '')),
-                'matched_skills' => $this->stringList($item['matched_skills'] ?? []),
+                'matched_skills' => $matchedSkills,
                 'missing_skills' => $this->stringList($item['missing_skills'] ?? []),
             ];
-        }, $items)));
+        }, $items))), 0, 5);
+    }
+
+    protected function evidenceList(mixed $items, string $sourceText): array
+    {
+        $sourceText = mb_strtolower($sourceText);
+
+        return array_values(array_filter(
+            $this->stringList($items),
+            static fn (string $item): bool => mb_stripos($sourceText, mb_strtolower($item)) !== false
+        ));
     }
 
     protected function normalizeSkillGaps(array $items): array
@@ -491,9 +594,12 @@ PROMPT;
         return array_values(array_filter(array_map(function ($item): ?array {
             if (
                 ! is_array($item)
-                || trim((string) ($item['skill'] ?? '')) === ''
-                || trim((string) ($item['reason'] ?? '')) === ''
-                || trim((string) ($item['learning_recommendation'] ?? '')) === ''
+                || ! is_string($item['skill'] ?? null)
+                || trim($item['skill']) === ''
+                || ! is_string($item['reason'] ?? null)
+                || trim($item['reason']) === ''
+                || ! is_string($item['learning_recommendation'] ?? null)
+                || trim($item['learning_recommendation']) === ''
             ) {
                 return null;
             }
@@ -512,9 +618,12 @@ PROMPT;
         return array_values(array_filter(array_map(function ($item): ?array {
             if (
                 ! is_array($item)
-                || trim((string) ($item['timeframe'] ?? '')) === ''
-                || trim((string) ($item['focus'] ?? '')) === ''
-                || $this->stringList($item['actions'] ?? []) === []
+                || ! is_string($item['timeframe'] ?? null)
+                || trim($item['timeframe']) === ''
+                || ! is_string($item['focus'] ?? null)
+                || trim($item['focus']) === ''
+                || ! is_array($item['actions'] ?? null)
+                || $this->stringList($item['actions']) === []
             ) {
                 return null;
             }
@@ -532,8 +641,10 @@ PROMPT;
         return array_values(array_filter(array_map(function ($item): ?array {
             if (
                 ! is_array($item)
-                || trim((string) ($item['skill'] ?? '')) === ''
-                || trim((string) ($item['recommendation'] ?? '')) === ''
+                || ! is_string($item['skill'] ?? null)
+                || trim($item['skill']) === ''
+                || ! is_string($item['recommendation'] ?? null)
+                || trim($item['recommendation']) === ''
             ) {
                 return null;
             }
@@ -626,6 +737,7 @@ PROMPT;
 
     protected function requireExtractedText(string $text, string $emptyMessage = 'No readable text was found in the resume.'): string
     {
+        $text = str_replace("\f", "\n", $text);
         $text = trim(preg_replace('/[ \t]+/u', ' ', $text) ?? $text);
 
         if ($text === '') {

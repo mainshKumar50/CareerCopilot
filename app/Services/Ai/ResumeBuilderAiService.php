@@ -26,17 +26,19 @@ class ResumeBuilderAiService
         $prompt = $this->buildPrompt($resume, $action, trim((string) $text), trim((string) $jobDescription));
 
         try {
-            $response = Http::timeout(25)->post(
-                'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='.$apiKey,
-                [
-                    'contents' => [['parts' => [['text' => $prompt]]]],
-                    'generationConfig' => [
-                        'temperature' => 0.2,
-                        'responseMimeType' => 'application/json',
-                        'maxOutputTokens' => 1800,
-                    ],
-                ]
-            );
+            $response = Http::withHeaders(['x-goog-api-key' => $apiKey])
+                ->connectTimeout(10)
+                ->timeout(25)
+                ->post(
+                    'https://generativelanguage.googleapis.com/v1beta/models/'.config('services.gemini.model').':generateContent',
+                    [
+                        'contents' => [['parts' => [['text' => $prompt]]]],
+                        'generationConfig' => [
+                            'responseMimeType' => 'application/json',
+                            'maxOutputTokens' => 1800,
+                        ],
+                    ]
+                );
         } catch (ConnectionException) {
             Log::warning('Resume builder AI request could not be completed.', ['action' => $action]);
 

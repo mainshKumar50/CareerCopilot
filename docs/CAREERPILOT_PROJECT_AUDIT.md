@@ -23,7 +23,7 @@ The PWA had an existing manifest and icons, but its service worker did not popul
 | Job applications | Users add and track their own company, title, status, location, job type, applied date, URL, salary range, and notes; web and API CRUD routes exist. | Implemented as a tracker. No external job-board search API is registered. |
 | Uploaded resumes | Resume records support user-owned uploads and actions such as viewing/downloading/marking primary. | Implemented. Local filesystem storage is ephemeral on Railway unless a volume or object store is configured. |
 | Resume builder | Builder documents can be created, updated, previewed, downloaded as PDF, and have a photo uploaded. Builder documents are separate from uploaded resume records. | Implemented; ownership is checked (the feature test expects another user's document to return 404). |
-| Resume intelligence | Resume text is extracted from supported files, structured analysis/recommendations/roadmap are persisted, and Gemini may be used when configured. Local analysis is used when Gemini is absent or fails. | Implemented with fallback. Scanned-image PDF OCR is not implemented. |
+| Resume intelligence | Authenticated users can select or upload their own resume, extract PDF/DOCX/TXT text, and send up to 30,000 characters to Google Gemini. Normalized results include a score explanation, resume profile, up to five evidence-supported job roles, skill gaps, and a 30/60/90-day roadmap. | Gemini is configured with `GEMINI_API_KEY` and `GEMINI_MODEL` (default `gemini-3.5-flash-lite`, currently listed as stable/free-tier). A labeled local result is available only when no API key is set; Gemini failures are shown and are not saved as successful analyses. Scanned-image PDF OCR is not implemented. |
 | Interview practice | A user starts an interview session with role/category/difficulty and receives persisted question records; answers are submitted against the session. | Implemented. Tests verify a new session stores three questions. Do not describe this as an external LLM integration without confirming a configured provider. |
 | Skills | Skills are attached to a user's profile; proficiency is stored on the profile-skill pivot and can be created, updated, and removed. | Implemented. |
 | Admin | Admin dashboard displays application-wide statistics; an admin can toggle a user's active state. | Implemented, protected by `AdminMiddleware`; this is not a full moderation/CRM console. |
@@ -63,7 +63,7 @@ flowchart LR
     Models --> MySQL[("MySQL<br/>configured runtime default")]
     WebController --> Ai["AI services"]
     ApiController --> Ai
-    Ai --> Gemini["Gemini API<br/>optional via GEMINI_API_KEY"]
+    Ai --> Gemini["Google Gemini API<br/>GEMINI_API_KEY + GEMINI_MODEL"]
     WebController --> Files["Laravel filesystem<br/>resume/profile files"]
     Files --> Storage["Container storage<br/>persist with Railway volume/object storage"]
     Apache --> Static["public/ static assets<br/>manifest, icons, service worker"]
@@ -329,10 +329,11 @@ flowchart TD
     User["Upload/select resume and optional target role"] --> Web["POST /ai-analysis or POST /api/ai/resume-analysis"]
     Web --> Validate["Validate user-owned resume/input"]
     Validate --> Extract["Extract TXT/DOCX/PDF text"]
-    Extract --> Key{"Gemini configured and available?"}
-    Key -->|Yes| Gemini["Call Gemini service"]
-    Key -->|No/failure| Local["Use local resume-based analysis"]
-    Gemini --> Shape["Normalize structured profile, matches, recommendations, roadmap"]
+    Extract --> Key{"Gemini API key configured?"}
+    Key -->|Yes| Gemini["Send extracted text to Google Gemini"]
+    Key -->|No| Local["Use labeled local resume-based analysis"]
+    Gemini -->|Valid JSON| Shape["Validate and normalize profile, scores, roles, skills, roadmap"]
+    Gemini -->|Quota, network, or invalid response| Error["Show a clear error; do not save a failed analysis"]
     Local --> Shape
     Shape --> Save["Persist ai_analyses for the user"]
     Save --> Result["Render analysis / return JSON"]

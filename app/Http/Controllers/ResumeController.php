@@ -3,9 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ResumeRequest;
-use App\Models\Resume;
+use App\Services\ResumeUploadService;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -19,19 +18,9 @@ class ResumeController extends Controller
         return view('resumes.index', compact('resumes'));
     }
 
-    public function store(ResumeRequest $request): RedirectResponse
+    public function store(ResumeRequest $request, ResumeUploadService $resumeUploadService): RedirectResponse
     {
-        $file = $request->file('file');
-        $path = $file->storeAs('resumes/' . Auth::id(), uniqid() . '-' . $file->getClientOriginalName(), 'local');
-
-        Auth::user()->resumes()->create([
-            'title' => $request->input('title', pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)),
-            'file_path' => $path,
-            'original_name' => $file->getClientOriginalName(),
-            'mime_type' => $file->getMimeType(),
-            'size' => $file->getSize(),
-            'is_primary' => ! Auth::user()->resumes()->exists(),
-        ]);
+        $resumeUploadService->store(Auth::user(), $request->file('file'), $request->input('title'));
 
         return redirect()->route('resumes.index')->with('success', 'Resume uploaded successfully.');
     }
@@ -47,7 +36,7 @@ class ResumeController extends Controller
     {
         $resume = Auth::user()->resumes()->findOrFail($id);
 
-        return response()->download(storage_path('app/' . $resume->file_path), $resume->original_name);
+        return response()->download(storage_path('app/'.$resume->file_path), $resume->original_name);
     }
 
     public function markPrimary(int $id): RedirectResponse

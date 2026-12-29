@@ -3,36 +3,107 @@
 @section('title', 'AI Resume Analysis | CareerPilot AI')
 
 @section('content')
-<div class="card-soft p-4 mb-4">
-    <h4 class="fw-bold mb-2">Resume intelligence and role recommendations</h4>
-    <p class="text-secondary-custom mb-3">Analyze a resume for extracted experience, suitable career profiles, skill gaps, and a personalized roadmap. Add a target role for a focused match.</p>
-    <form method="POST" action="{{ route('ai-analysis.store') }}" class="row g-3">
-        @csrf
-        <div class="col-md-4">
-            <label class="form-label" for="resume_id">Resume</label>
-            <select id="resume_id" name="resume_id" class="form-select" required>
-                <option value="">Select a resume</option>
-                @foreach($resumes as $resume)
-                <option value="{{ $resume->id }}" @selected(old('resume_id') == $resume->id)>{{ $resume->title }}</option>
-                @endforeach
-            </select>
+<div class="ai-analysis-page">
+    <header class="ai-analysis-hero">
+        <div class="ai-analysis-hero__copy">
+            <span class="ai-analysis-hero__eyebrow">CAREER INTELLIGENCE</span>
+            <h1>AI Resume Analysis</h1>
+            <p>Understand your strengths, find skill gaps, and discover roles that fit. Analyze a saved resume or upload one right here.</p>
         </div>
-        <div class="col-md-4">
-            <label class="form-label" for="job_title">Target job title <span class="text-secondary-custom">(optional)</span></label>
-            <input id="job_title" type="text" name="job_title" value="{{ old('job_title') }}" class="form-control" placeholder="Senior Product Analyst">
+        <div class="ai-analysis-hero__badge" aria-hidden="true">✦</div>
+    </header>
+
+    <section class="ai-analysis-workspace" aria-labelledby="analysis-form-title">
+        <div class="ai-analysis-workspace__heading">
+            <div>
+                <h2 id="analysis-form-title">Start a resume analysis</h2>
+                <p>Choose one resume source, then add a target role for a more focused match.</p>
+            </div>
+            <a href="{{ route('resumes.index') }}" class="ai-analysis-manage-link">Manage My Resumes <span aria-hidden="true">↗</span></a>
         </div>
-        <div class="col-md-12">
-            <label class="form-label" for="job_description">Target job description <span class="text-secondary-custom">(optional)</span></label>
-            <textarea id="job_description" name="job_description" rows="5" class="form-control" placeholder="Paste the role description for a focused skills comparison...">{{ old('job_description') }}</textarea>
+
+        @if(session('success'))
+        <div class="alert alert-success" role="status">{{ session('success') }}</div>
+        @endif
+        @if(session('error'))
+        <div class="alert alert-danger" role="alert">{{ session('error') }}</div>
+        @endif
+
+        <form id="ai-analysis-form" method="POST" action="{{ route('ai-analysis.store') }}" enctype="multipart/form-data" class="ai-analysis-form">
+            @csrf
+            <div class="alert alert-info py-2 small" role="note">
+                Your resume text is sent from this server to Google Gemini. On the free tier, Google may use submitted content to improve its products; avoid information you do not want processed.
+            </div>
+            <div class="ai-analysis-source-grid">
+                <div class="ai-analysis-source-card">
+                    <label class="ai-analysis-field-label" for="resume_id">Use a saved resume</label>
+                    <select id="resume_id" name="resume_id" class="form-select">
+                        <option value="">Select from My Resumes</option>
+                        @foreach($resumes as $resume)
+                        <option value="{{ $resume->id }}" @selected(old('resume_id') == $resume->id)>{{ $resume->title }} · {{ $resume->original_name }}</option>
+                        @endforeach
+                    </select>
+                    <p class="ai-analysis-field-hint">
+                        @if($resumes->isEmpty())
+                        No saved resumes yet. You can upload one in the next panel.
+                        @else
+                        {{ $resumes->count() }} {{ Str::plural('resume', $resumes->count()) }} available in your library.
+                        @endif
+                    </p>
+                    @error('resume_id')
+                    <p class="ai-analysis-field-error">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div class="ai-analysis-source-card">
+                    <label class="ai-analysis-field-label" for="analysis-resume-file">Or upload a new resume</label>
+                    <input id="analysis-resume-file" type="file" name="file" class="form-control" accept=".pdf,.docx,.txt">
+                    <p class="ai-analysis-field-hint">PDF, DOCX, or TXT · Up to 5 MB. Uploading here also saves it to My Resumes.</p>
+                    <label class="ai-analysis-field-label ai-analysis-title-label" for="analysis-resume-title">Resume name <span>(optional)</span></label>
+                    <input id="analysis-resume-title" type="text" name="title" value="{{ old('title') }}" class="form-control" maxlength="150" placeholder="e.g. Product Analyst Resume">
+                    @error('file')
+                    <p class="ai-analysis-field-error">{{ $message }}</p>
+                    @enderror
+                    @error('title')
+                    <p class="ai-analysis-field-error">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+
+            <div class="ai-analysis-target">
+                <div>
+                    <label class="ai-analysis-field-label" for="job_title">Target job title <span>(optional)</span></label>
+                    <input id="job_title" type="text" name="job_title" value="{{ old('job_title') }}" class="form-control" maxlength="150" placeholder="e.g. Backend Developer">
+                    @error('job_title')
+                    <p class="ai-analysis-field-error">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div>
+                    <label class="ai-analysis-field-label" for="job_description">Target job description <span>(optional)</span></label>
+                    <textarea id="job_description" name="job_description" rows="4" class="form-control" maxlength="4000" placeholder="Paste the job description to compare its requirements with your resume...">{{ old('job_description') }}</textarea>
+                    <p class="ai-analysis-field-hint">Add at least 20 characters if you provide a description.</p>
+                    @error('job_description')
+                    <p class="ai-analysis-field-error">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+
+            <div class="ai-analysis-form__footer">
+                <p>Your resume is analyzed for experience, skills, role matches, and practical next steps.</p>
+                <button id="ai-analysis-submit" type="submit" class="btn btn-primary-custom text-white">
+                    <span class="ai-analysis-submit__label">Analyze Resume <span aria-hidden="true">→</span></span>
+                    <span class="ai-analysis-submit__loading" hidden><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Analyzing resume…</span>
+                </button>
+            </div>
+        </form>
+    </section>
+
+    <div class="ai-analysis-history-heading">
+        <div>
+            <h2>Your analysis history</h2>
+            <p>Review previous results and recommendations.</p>
         </div>
-        <div class="col-12">
-            <button type="submit" class="btn btn-primary-custom text-white" @disabled($resumes->isEmpty())>Analyze resume</button>
-            @if($resumes->isEmpty())
-            <a href="{{ route('resumes.index') }}" class="btn btn-outline-custom ms-2">Upload a resume</a>
-            @endif
-        </div>
-    </form>
-</div>
+    </div>
 
 <div class="row g-4">
     @forelse($analyses as $analysis)
@@ -46,14 +117,19 @@
                 <span class="badge bg-success-subtle text-success fw-semibold">{{ $analysis->overall_score }}%</span>
             </div>
             @if($analysis->analysis_source !== 'gemini')
-            <div class="alert alert-info py-2 small">Gemini is not configured or unavailable. These results use local resume-based matching and may be less detailed.</div>
+            <div class="alert alert-info py-2 small">Gemini is not configured. These results use local resume-based matching and may be less detailed.</div>
             @endif
             <div class="mb-3">
                 <div class="small text-secondary-custom">{{ $analysis->job_description ? 'Target job match' : 'Top role match' }}</div>
                 <div class="fw-bold display-6">{{ $analysis->match_percentage }}%</div>
+                <p class="small text-secondary-custom mb-0">{{ $analysis->structured_profile['match_explanation'] ?? '' }}</p>
             </div>
             <div class="mb-3">
-                <h6 class="fw-bold">Summary</h6>
+                <h6 class="fw-bold">Resume score explanation</h6>
+                <p class="small text-secondary-custom mb-0">{{ $analysis->structured_profile['score_explanation'] ?? '' }}</p>
+            </div>
+            <div class="mb-3">
+                <h6 class="fw-bold">Professional summary</h6>
                 <p class="text-secondary-custom mb-0">{{ $analysis->summary }}</p>
             </div>
             <div class="mb-3">
@@ -108,7 +184,7 @@
             @if($analysis->structured_profile)
             <div class="mb-3">
                 <h6 class="fw-bold">Extracted from resume</h6>
-                @foreach(['education' => 'Education', 'skills' => 'Skills', 'experience' => 'Experience', 'projects' => 'Projects'] as $key => $label)
+                @foreach(['education' => 'Education', 'skills' => 'Technical skills', 'soft_skills' => 'Soft skills', 'experience' => 'Work experience', 'certifications' => 'Certifications', 'projects' => 'Projects'] as $key => $label)
                 <div class="small mb-2">
                     <strong>{{ $label }}:</strong>
                     {{ !empty($analysis->structured_profile[$key]) ? implode(' · ', $analysis->structured_profile[$key]) : 'No details identified' }}
@@ -166,9 +242,18 @@
     @empty
     <div class="col-12">
         <div class="card-soft p-5 text-center">
-            <p class="text-secondary-custom mb-0">No AI analyses yet. Upload a resume and run your first match check.</p>
+            <p class="text-secondary-custom mb-0">No analyses yet. Choose or upload a resume above to get your first personalized report.</p>
         </div>
     </div>
     @endforelse
 </div>
+</div>
+<script>
+    document.getElementById('ai-analysis-form')?.addEventListener('submit', function () {
+        const button = document.getElementById('ai-analysis-submit');
+        button.disabled = true;
+        button.querySelector('.ai-analysis-submit__label').hidden = true;
+        button.querySelector('.ai-analysis-submit__loading').hidden = false;
+    });
+</script>
 @endsection

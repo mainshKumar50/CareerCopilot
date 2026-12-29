@@ -5,11 +5,14 @@ namespace Tests\Feature;
 use App\Models\AiAnalysis;
 use App\Models\Resume;
 use App\Models\User;
+use App\Services\Ai\GeminiAnalysisException;
 use App\Services\Ai\ResumeAnalysisService;
+use App\Services\Ai\ResumeTextExtractionException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -47,9 +50,13 @@ class ResumeIntelligenceTest extends TestCase
         $this->actingAs($user)
             ->get('/ai-analysis')
             ->assertOk()
+            ->assertSee('AI Resume Analysis')
+            ->assertSee('Or upload a new resume')
+            ->assertSee('Analyze Resume')
             ->assertSee('Recommended job profiles')
             ->assertSee('Skill gaps and learning recommendations')
             ->assertSee('Career roadmap')
+            ->assertSee('Uploaded engineer resume')
             ->assertSee('Local resume-based analysis');
 
         $this->actingAs($user)
@@ -63,6 +70,129 @@ class ResumeIntelligenceTest extends TestCase
             ->get(route('jobs.index', ['job_title' => $analysis->role_recommendations[0]['role_title']]))
             ->assertOk()
             ->assertSee('value="'.$analysis->role_recommendations[0]['role_title'].'"', false);
+    }
+
+    public function test_ai_analysis_page_uploads_and_analyzes_a_resume_in_one_submission(): void
+    {
+        Storage::fake('local');
+        config(['services.gemini.key' => null]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post('/ai-analysis', [
+                'file' => UploadedFile::fake()->createWithContent('backend-resume.txt', $this->sampleResume()),
+                'title' => 'Backend Developer Resume',
+                'job_title' => 'Backend Developer',
+                'job_description' => 'We need PHP and Laravel experience to build APIs.',
+            ])
+            ->assertRedirect(route('ai-analysis.index'));
+
+        $resume = $user->resumes()->firstOrFail();
+        $analysis = AiAnalysis::query()->where('user_id', $user->id)->firstOrFail();
+
+        $this->assertSame('Backend Developer Resume', $resume->title);
+        $this->assertSame($resume->id, $analysis->resume_id);
+        $this->assertSame('Backend Developer', $analysis->job_title);
+        $this->assertTrue(Storage::disk('local')->exists($resume->file_path));
+    }
+
+    public function test_ai_analysis_rejects_submitting_a_saved_resume_and_upload_together(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+        $resume = $this->createTextResume($user);
+
+        $this->actingAs($user)
+            ->from(route('ai-analysis.index'))
+            ->post('/ai-analysis', [
+                'resume_id' => $resume->id,
+                'file' => UploadedFile::fake()->createWithContent('another-resume.txt', $this->sampleResume()),
+            ])
+            ->assertSessionHasErrors('file');
+
+        $this->assertDatabaseCount('ai_analyses', 0);
+    }
+
+    public function test_saved_resume_is_sent_to_gemini_and_analysis_is_saved_for_history(): void
+    {
+        Storage::fake('local');
+        config([
+            'services.gemini.key' => 'test-gemini-key',
+            'services.gemini.model' => 'gemini-test-model',
+        ]);
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response($this->geminiResponse()),
+        ]);
+        $user = User::factory()->create();
+        $resume = $this->createTextResume($user);
+
+        $this->actingAs($user)
+            ->post('/ai-analysis', [
+                'resume_id' => $resume->id,
+                'job_title' => 'Backend Developer',
+                'job_description' => 'We need PHP and Laravel experience to build APIs.',
+            ])
+            ->assertRedirect(route('ai-analysis.index'))
+            ->assertSessionHas('success');
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://generativelanguage.googleapis.com/v1beta/models/gemini-test-model:generateContent'
+            && $request->hasHeader('x-goog-api-key', 'test-gemini-key')
+            && ! Str::contains($request->url(), 'test-gemini-key')
+            && Str::contains($request['contents'][0]['parts'][0]['text'], 'Built an internal reporting API.')
+            && Str::contains($request['contents'][0]['parts'][0]['text'], 'Backend Developer'));
+
+        $analysis = AiAnalysis::query()->where('user_id', $user->id)->firstOrFail();
+        $this->assertSame('gemini', $analysis->analysis_source);
+        $this->assertSame(5, count($analysis->role_recommendations));
+        $this->assertSame(['Days 1-30', 'Days 31-60', 'Days 61-90'], array_column($analysis->career_roadmap, 'timeframe'));
+        $this->assertSame('A backend-focused profile grounded in the supplied resume.', $analysis->summary);
+
+        $this->get(route('ai-analysis.index'))
+            ->assertOk()
+            ->assertSee('Backend Developer')
+            ->assertSee('Resume score explanation')
+            ->assertSee('Days 1-30')
+            ->assertSee('Soft skills')
+            ->assertSee('A backend-focused profile grounded in the supplied resume.');
+    }
+
+    public function test_gemini_quota_failure_is_shown_without_saving_an_analysis_or_losing_resume(): void
+    {
+        Storage::fake('local');
+        config(['services.gemini.key' => 'test-gemini-key']);
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'error' => ['message' => 'quota exceeded'],
+            ], 429),
+        ]);
+        $user = User::factory()->create();
+        $resume = $this->createTextResume($user);
+
+        $this->actingAs($user)
+            ->from(route('ai-analysis.index'))
+            ->post('/ai-analysis', ['resume_id' => $resume->id])
+            ->assertRedirect(route('ai-analysis.index'))
+            ->assertSessionHas('error', "Gemini's free-tier quota or rate limit has been reached. Please try again later or review the Google AI Studio quota.");
+
+        $this->assertDatabaseCount('ai_analyses', 0);
+        $this->assertDatabaseHas('resumes', ['id' => $resume->id, 'user_id' => $user->id]);
+        $this->get(route('ai-analysis.index'))
+            ->assertOk()
+            ->assertSee('free-tier quota or rate limit');
+    }
+
+    public function test_student_cannot_analyze_another_users_resume(): void
+    {
+        Storage::fake('local');
+        $student = User::factory()->create();
+        $otherStudent = User::factory()->create();
+        $resume = $this->createTextResume($otherStudent);
+
+        $this->actingAs($student)
+            ->post('/ai-analysis', ['resume_id' => $resume->id])
+            ->assertNotFound();
+
+        $this->assertDatabaseCount('ai_analyses', 0);
     }
 
     public function test_api_analysis_persists_structured_resume_intelligence(): void
@@ -145,6 +275,34 @@ class ResumeIntelligenceTest extends TestCase
         }
     }
 
+    public function test_resume_extraction_reports_empty_corrupt_unsupported_and_scanned_files(): void
+    {
+        $basePath = tempnam(sys_get_temp_dir(), 'careerpilot-invalid-resume-');
+        unlink($basePath);
+        $emptyPath = $basePath.'.txt';
+        $unsupportedPath = $basePath.'.rtf';
+        $corruptPdfPath = $basePath.'-corrupt.pdf';
+        $scannedPdfPath = $basePath.'-scanned.pdf';
+        file_put_contents($emptyPath, '');
+        file_put_contents($unsupportedPath, 'unsupported document');
+        file_put_contents($corruptPdfPath, '%PDF-1.4 invalid content');
+        file_put_contents($scannedPdfPath, $this->makePdf(' '));
+
+        try {
+            $service = app(ResumeAnalysisService::class);
+            $this->assertResumeTextError($service, $emptyPath, 'text/plain', 'No readable text');
+            $this->assertResumeTextError($service, $unsupportedPath, 'application/rtf', 'Unsupported resume format');
+            $this->assertResumeTextError($service, $corruptPdfPath, 'application/pdf', 'Could not extract text');
+            $this->assertResumeTextError($service, $scannedPdfPath, 'application/pdf', 'Scanned PDFs require OCR');
+        } finally {
+            foreach ([$emptyPath, $unsupportedPath, $corruptPdfPath, $scannedPdfPath] as $path) {
+                if (is_file($path)) {
+                    unlink($path);
+                }
+            }
+        }
+    }
+
     public function test_docx_extraction_reads_paragraphs_and_tables(): void
     {
         $temporaryPath = tempnam(sys_get_temp_dir(), 'careerpilot-resume-');
@@ -179,50 +337,7 @@ class ResumeIntelligenceTest extends TestCase
     {
         config(['services.gemini.key' => 'test-key']);
         Http::fake([
-            'generativelanguage.googleapis.com/*' => Http::response([
-                'candidates' => [[
-                    'content' => ['parts' => [[
-                        'text' => json_encode([
-                            'overall_score' => 88,
-                            'match_percentage' => 75,
-                            'summary' => 'Good target role alignment.',
-                            'strengths' => ['Relevant backend experience'],
-                            'weaknesses' => ['Add more impact metrics'],
-                            'ats_suggestions' => ['Use standard headings'],
-                            'profile' => [
-                                'education' => ['BSc Computer Science'],
-                                'skills' => ['PHP', 'Laravel'],
-                                'experience' => ['Backend engineer'],
-                                'projects' => ['Reporting API'],
-                            ],
-                            'matched_skills' => ['Laravel'],
-                            'missing_skills' => ['Docker'],
-                            'role_recommendations' => [[
-                                'role_title' => 'Backend Engineer',
-                                'match_percentage' => 75,
-                                'explanation' => 'Laravel experience matches.',
-                                'matched_skills' => ['Laravel'],
-                                'missing_skills' => ['Docker'],
-                            ]],
-                            'skill_gaps' => [[
-                                'skill' => 'Docker',
-                                'priority' => 'high',
-                                'reason' => 'Role requirement',
-                                'learning_recommendation' => 'Build a containerized app.',
-                            ]],
-                            'career_roadmap' => [[
-                                'timeframe' => 'Month 1',
-                                'focus' => 'Containers',
-                                'actions' => ['Containerize a small project.'],
-                            ]],
-                            'learning_recommendations' => [[
-                                'skill' => 'Docker',
-                                'recommendation' => 'Build a containerized app.',
-                            ]],
-                        ]),
-                    ]]],
-                ]],
-            ]),
+            'generativelanguage.googleapis.com/*' => Http::response($this->geminiResponse()),
         ]);
 
         $result = app(ResumeAnalysisService::class)->analyze('Laravel backend developer', 'Laravel and Docker role', 'Backend Engineer');
@@ -231,24 +346,24 @@ class ResumeIntelligenceTest extends TestCase
         $this->assertSame(75, $result['match_percentage']);
         $this->assertSame('Docker', $result['missing_skills'][0]);
         $this->assertSame('Backend Engineer', $result['role_recommendations'][0]['role_title']);
+        $this->assertSame('Clear scoring rationale based on the resume evidence.', $result['profile']['score_explanation']);
+        $this->assertCount(5, $result['role_recommendations']);
+        $this->assertSame(['Days 1-30', 'Days 31-60', 'Days 61-90'], array_column($result['career_roadmap'], 'timeframe'));
     }
 
-    public function test_gemini_failure_is_labeled_and_uses_local_resume_analysis(): void
+    public function test_gemini_invalid_json_is_rejected_instead_of_saved_as_local_analysis(): void
     {
         config(['services.gemini.key' => 'test-key']);
         Http::fake([
-            'generativelanguage.googleapis.com/*' => Http::response([], 503),
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => ['parts' => [['text' => '{"overall_score":85}']]],
+                ]],
+            ]),
         ]);
 
-        $result = app(ResumeAnalysisService::class)->analyze(
-            'PHP Laravel SQL backend engineer',
-            'PHP Laravel Docker role',
-            'Backend Engineer'
-        );
-
-        $this->assertSame('local', $result['analysis_source']);
-        $this->assertStringContainsString('Gemini was unavailable', $result['provider_notice']);
-        $this->assertNotEmpty($result['role_recommendations']);
+        $this->expectException(GeminiAnalysisException::class);
+        app(ResumeAnalysisService::class)->analyze('PHP Laravel SQL backend engineer');
     }
 
     public function test_my_resumes_page_displays_uploaded_files_and_existing_actions(): void
@@ -309,6 +424,62 @@ class ResumeIntelligenceTest extends TestCase
         ]);
     }
 
+    private function geminiResponse(): array
+    {
+        $analysis = [
+            'overall_score' => 88,
+            'score_explanation' => 'Clear scoring rationale based on the resume evidence.',
+            'match_percentage' => 75,
+            'match_explanation' => 'The resume matches three of four requirements.',
+            'summary' => 'A backend-focused profile grounded in the supplied resume.',
+            'strengths' => ['Relevant backend experience'],
+            'weaknesses' => ['Add more impact metrics'],
+            'ats_suggestions' => ['Use standard headings'],
+            'profile' => [
+                'education' => ['BSc Computer Science'],
+                'skills' => ['PHP', 'Laravel'],
+                'soft_skills' => ['Communication'],
+                'experience' => ['Backend engineer'],
+                'certifications' => [],
+                'projects' => ['Reporting API'],
+            ],
+            'matched_skills' => ['Laravel'],
+            'missing_skills' => ['Docker'],
+            'role_recommendations' => [],
+            'skill_gaps' => [[
+                'skill' => 'Docker',
+                'priority' => 'high',
+                'reason' => 'Role requirement',
+                'learning_recommendation' => 'Build a containerized app.',
+            ]],
+            'career_roadmap' => [
+                ['timeframe' => 'Days 1-30', 'focus' => 'Containers', 'actions' => ['Learn Docker fundamentals.']],
+                ['timeframe' => 'Days 31-60', 'focus' => 'Build', 'actions' => ['Containerize a Laravel app.']],
+                ['timeframe' => 'Days 61-90', 'focus' => 'Showcase', 'actions' => ['Document the project.']],
+            ],
+            'learning_recommendations' => [[
+                'skill' => 'Docker',
+                'recommendation' => 'Build a containerized app.',
+            ]],
+        ];
+
+        foreach (['Backend Engineer', 'Software Engineer', 'API Developer', 'PHP Developer', 'Application Developer'] as $role) {
+            $analysis['role_recommendations'][] = [
+                'role_title' => $role,
+                'match_percentage' => 75,
+                'explanation' => 'Laravel experience aligns with this role.',
+                'matched_skills' => ['Laravel'],
+                'missing_skills' => ['Docker'],
+            ];
+        }
+
+        return [
+            'candidates' => [[
+                'content' => ['parts' => [['text' => json_encode($analysis)]]],
+            ]],
+        ];
+    }
+
     private function makePdf(string $text): string
     {
         $stream = "BT /F1 12 Tf 72 720 Td ({$text}) Tj ET";
@@ -334,5 +505,19 @@ class ResumeIntelligenceTest extends TestCase
         }
 
         return $pdf."trailer\n<< /Size ".(count($objects) + 1)." /Root 1 0 R >>\nstartxref\n{$xrefOffset}\n%%EOF\n";
+    }
+
+    private function assertResumeTextError(
+        ResumeAnalysisService $service,
+        string $path,
+        string $mimeType,
+        string $message
+    ): void {
+        try {
+            $extractedText = $service->extractTextFromFile($path, $mimeType);
+            $this->fail('Expected resume text extraction to fail, got: '.json_encode($extractedText));
+        } catch (ResumeTextExtractionException $exception) {
+            $this->assertStringContainsString($message, $exception->getMessage());
+        }
     }
 }

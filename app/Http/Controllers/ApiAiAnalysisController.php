@@ -4,26 +4,43 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\AiAnalysisRequest;
 use App\Http\Resources\AiAnalysisResource;
+use App\Services\Ai\GeminiAnalysisException;
 use App\Services\Ai\ResumeAnalysisService;
 use App\Services\Ai\ResumeTextExtractionException;
+use App\Services\ResumeUploadService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 class ApiAiAnalysisController extends Controller
 {
-    public function resumeAnalysis(AiAnalysisRequest $request, ResumeAnalysisService $service): JsonResponse
-    {
-        $resume = $request->user()->resumes()->findOrFail($request->input('resume_id'));
+    public function resumeAnalysis(
+        AiAnalysisRequest $request,
+        ResumeAnalysisService $service,
+        ResumeUploadService $resumeUploadService
+    ): JsonResponse {
+        $user = $request->user();
+        $isUploadedFile = $request->hasFile('file');
+        $resume = $isUploadedFile
+            ? $resumeUploadService->store($user, $request->file('file'), $request->input('title'))
+            : $user->resumes()->findOrFail($request->input('resume_id'));
+
         try {
             $resumeText = $service->extractResumeText($resume);
         } catch (ResumeTextExtractionException $exception) {
-            throw ValidationException::withMessages(['resume_id' => $exception->getMessage()]);
+            $errorField = $isUploadedFile ? 'file' : 'resume_id';
+            throw ValidationException::withMessages([$errorField => $exception->getMessage()]);
         }
 
-        $result = $service->analyze($resumeText, $request->input('job_description'), $request->input('job_title'));
+        try {
+            $result = $service->analyze($resumeText, $request->input('job_description'), $request->input('job_title'));
+        } catch (GeminiAnalysisException $exception) {
+            $status = $exception->providerStatus === 429 ? 429 : 502;
 
-        $analysis = $request->user()->aiAnalyses()->create([
+            return response()->json(['message' => $exception->getMessage()], $status);
+        }
+
+        $analysis = $user->aiAnalyses()->create([
             'resume_id' => $resume->id,
             'job_title' => $request->input('job_title'),
             'job_description' => $request->input('job_description'),

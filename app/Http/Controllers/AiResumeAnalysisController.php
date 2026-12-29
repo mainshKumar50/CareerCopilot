@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\AiAnalysisRequest;
+use App\Services\Ai\GeminiAnalysisException;
 use App\Services\Ai\ResumeAnalysisService;
 use App\Services\Ai\ResumeTextExtractionException;
+use App\Services\ResumeUploadService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -20,22 +22,38 @@ class AiResumeAnalysisController extends Controller
         return view('ai.index', compact('analyses', 'resumes'));
     }
 
-    public function store(AiAnalysisRequest $request, ResumeAnalysisService $analysisService): RedirectResponse
-    {
-        $resume = Auth::user()->resumes()->findOrFail($request->input('resume_id'));
+    public function store(
+        AiAnalysisRequest $request,
+        ResumeAnalysisService $analysisService,
+        ResumeUploadService $resumeUploadService
+    ): RedirectResponse {
+        $user = Auth::user();
+        $isUploadedFile = $request->hasFile('file');
+        $resume = $isUploadedFile
+            ? $resumeUploadService->store($user, $request->file('file'), $request->input('title'))
+            : $user->resumes()->findOrFail($request->input('resume_id'));
+
         try {
             $text = $analysisService->extractResumeText($resume);
         } catch (ResumeTextExtractionException $exception) {
-            throw ValidationException::withMessages(['resume_id' => $exception->getMessage()]);
+            $errorField = $isUploadedFile ? 'file' : 'resume_id';
+            throw ValidationException::withMessages([$errorField => $exception->getMessage()]);
         }
 
-        $result = $analysisService->analyze(
-            $text,
-            $request->input('job_description'),
-            $request->input('job_title')
-        );
+        try {
+            $result = $analysisService->analyze(
+                $text,
+                $request->input('job_description'),
+                $request->input('job_title')
+            );
+        } catch (GeminiAnalysisException $exception) {
+            return redirect()
+                ->route('ai-analysis.index')
+                ->withInput($request->except('file'))
+                ->with('error', $exception->getMessage());
+        }
 
-        Auth::user()->aiAnalyses()->create([
+        $user->aiAnalyses()->create([
             'resume_id' => $resume->id,
             'job_title' => $request->input('job_title'),
             'job_description' => $request->input('job_description'),

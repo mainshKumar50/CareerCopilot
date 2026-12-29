@@ -4,7 +4,7 @@ This guide is written against the current repository. It distinguishes actual be
 
 ## One-minute introduction
 
-> I built CareerPilot AI, a Laravel 12 application that helps job seekers manage their career workflow in one place. Users can maintain a profile and skills, upload resumes, create a structured resume, track job applications they enter, practice interviews, and analyze resume content. The UI is server-rendered with Blade and Vite, while the project also exposes a separate Sanctum-protected JSON API. Resume analysis can call Gemini when configured and falls back to local analysis when it is unavailable. Laravel handles authentication, validation, sessions, and data access; user records are tied to the authenticated account, and admin routes have a separate role middleware. I also made the site installable as a PWA with a protected dashboard start route and a non-sensitive offline fallback. The runtime currently defaults to MySQL, and the app is packaged for Railway with a Dockerfile.
+> I built CareerPilot AI, a Laravel 12 application that helps job seekers manage their career workflow in one place. Users can maintain a profile and skills, upload resumes, create a structured resume, track job applications they enter, practice interviews, and analyze resume content. The UI is server-rendered with Blade and Vite, while the project also exposes a separate Sanctum-protected JSON API. Resume analysis sends extracted resume text directly from the Laravel backend to Google's Gemini API when configured; without a key it uses a labeled local analysis, and provider failures are surfaced rather than saved as successful results. Laravel handles authentication, validation, sessions, and data access; user records are tied to the authenticated account, and admin routes have a separate role middleware. I also made the site installable as a PWA with a protected dashboard start route and a non-sensitive offline fallback. The runtime currently defaults to MySQL, and the app is packaged for Railway with a Dockerfile.
 
 ## Three-minute explanation
 
@@ -14,7 +14,7 @@ This guide is written against the current repository. It distinguishes actual be
 >
 > A registered user receives the normal `user` role, profile, and settings. The dashboard reads that user's own records, including applications, resumes, analyses, and interviews. Job applications are manually entered tracking records; they are not scraped or fetched from an external job board. Admins have a separate protected dashboard for application-wide statistics and can toggle user active status.
 >
-> Resume files can be analyzed. The application extracts text from supported formats: PDF extraction uses Poppler, DOCX is read from its XML, and text files are read as text. When `GEMINI_API_KEY` is configured, the AI service can use Gemini; if it is not configured or fails, the app uses local resume-based analysis. The saved analysis includes structured profile information, role recommendations, skill gaps, and a roadmap. The resume builder is a separate structured-document workflow and can render a PDF using DomPDF. Interview practice stores sessions, questions, and submitted answers.
+> Resume files can be analyzed. The application extracts text from supported formats: PDF extraction uses Poppler, DOCX is read from its XML, and text files are read as text. When `GEMINI_API_KEY` is configured, the AI service sends up to 30,000 characters to the model configured with `GEMINI_MODEL` using Laravel's HTTP client. It validates the JSON response before saving a profile, score rationale, role recommendations, skill gaps, and a 30/60/90-day roadmap. If no key is configured, it can save a clearly labeled local analysis; API errors are shown and do not create a false successful result. Scanned PDFs are not OCR-processed. The resume builder is a separate structured-document workflow and can render a PDF using DomPDF. Interview practice stores sessions, questions, and submitted answers.
 >
 > For production, the current Railway config builds the root Dockerfile, which builds Vite assets and runs Laravel on PHP 8.3 Apache. The health endpoint is `/up`; the container entrypoint runs migrations and optimization before Apache starts. The runtime is configured for MySQL, database-backed sessions, file cache, and synchronous queues. On Railway I would keep secrets in variables, enable Secure cookies over HTTPS, and attach durable storage or use object storage for uploaded files. The PWA starts at `/dashboard`, so a valid Laravel session resumes the user's own dashboard; expired or logged-out sessions go through Laravel's login flow. The service worker does not cache private pages.
 
@@ -30,7 +30,7 @@ After signing in, I would explain that the regular dashboard is for the authenti
 | My Resumes | Store resume files | Upload PDF, DOCX, or TXT; optionally enter a title; review file type/date/size; download or delete files; identify the primary resume. The screenshot's upload area shows a 5 MB limit. |
 | Job Applications | Track applications entered by the user | Add a company and job title, choose a status, then update the record as the application progresses. This is a tracker, not a job board and not an application-submission service for employers. |
 | Interview Practice | Practice interview answers | Start a session with a role, category, and difficulty; review saved questions and submit answers. |
-| AI Analysis | Review resume feedback | Run analysis on resume text and review saved role suggestions, skill gaps, or roadmap information. Gemini is optional; the application also has a local fallback. |
+| AI Analysis | Review resume feedback | Select/upload a resume, compare it with optional target-role details, and review the saved Gemini/local report, skills, recommendations, and 30/60/90-day roadmap. |
 | Progress Reports | Review personal activity | Show progress based on the user's existing career records. |
 | Notifications | Notification navigation item | The code has notification storage and an unread count, but no dedicated notification inbox route was found. Explain this as incomplete rather than claiming an inbox works. |
 | Settings | Manage account settings | Show the account/security settings that are present in the authenticated UI. |
@@ -42,7 +42,7 @@ An admin is a different authorization case. The admin dashboard and user-status 
 1. Sign in and point out that `/dashboard` is protected by Laravel authentication.
 2. Open **My Profile** and **My Skills** to show the user's profile data and skill proficiency.
 3. Open **My Resumes**. Upload a resume, show its stored metadata, then explain that analysis is a separate action.
-4. Open **AI Analysis** and explain the Gemini-optional/local-fallback behavior without claiming every result comes from a live AI provider.
+4. Open **AI Analysis**, explain that the backend sends extracted resume text directly to Google Gemini when configured, and point out the score rationale, role matching, skill gaps, and roadmap. The local fallback is only used when no Gemini key is configured; provider failures are visible and are not saved as successful analyses.
 5. Open **Job Applications** and add a sample tracker record. Explain that this records a job the user applied to elsewhere; it does not search for or submit to jobs.
 6. If Resend has been configured, explain that saving the tracker entry sends separate emails to the admin inbox and the signed-in user. Mail failures do not remove the saved database record.
 7. Open **Interview Practice**, create a practice session, and then show **Progress Reports**.
@@ -57,7 +57,7 @@ The page heading is **My Resumes**. Its upload panel accepts a resume file, offe
 - Job seekers often split resume versions, application tracking, skill gaps, and interview prep among several files and services.
 - CareerPilot centralizes those tasks into one account and makes progress visible.
 - It gives a structured place to record job applications and interview practice rather than claiming to be a job board.
-- Resume analysis can turn resume text into actionable skill and role suggestions; local fallback lets the app return a basic analysis without a Gemini key.
+- Resume analysis can turn extracted resume text into evidence-based role suggestions and a learning plan using Google Gemini; local fallback is available if no Gemini key is configured.
 - The target audience is job seekers broadly. The code defines `user` and `admin` roles, not a distinct student role.
 
 ## Technologies and architecture
@@ -67,7 +67,7 @@ The page heading is **My Resumes**. Its upload panel accepts a resume file, offe
 - Bootstrap, application CSS, Alpine.js, Vite, and JavaScript.
 - MySQL is the runtime default; the PHPUnit suite uses in-memory SQLite.
 - Laravel Sanctum for protected API requests; Socialite for optional Google sign-in.
-- Gemini API for optional resume analysis; Poppler for PDF text extraction; DomPDF for generated resume PDFs.
+- Google Gemini Developer API for resume analysis (`GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`); Poppler for PDF text extraction; DomPDF for generated resume PDFs.
 - Dockerfile + Apache deployment selected by `railway.json`; `/up` is the configured health check.
 
 See [the project audit and flowcharts](../docs/CAREERPILOT_PROJECT_AUDIT.md) for verified features, diagrams, PWA details, database map, and deployment caveats.
@@ -86,7 +86,7 @@ See [the project audit and flowcharts](../docs/CAREERPILOT_PROJECT_AUDIT.md) for
 
 - **Authentication:** registration hashes passwords and fixes the role to `user`; login uses Laravel's session guard, rate limiting, optional Remember Me, and session-ID regeneration. Logout invalidates the session and returns to login. Production defaults Secure cookies on; Railway should set `SESSION_SECURE_COOKIE=true` and HTTPS.
 - **Job applications:** the user submits a form with company, title, status, location, job type, dates, URL, salary, and notes. Laravel stores the record for that user; the jobs page shows tracking. No external job-search provider is currently registered.
-- **AI:** the user selects/uploads a resume and optional job context. The app extracts text, optionally calls Gemini, stores normalized analysis results, and falls back to local analysis if Gemini is not configured/usable. Scanned-image OCR is not implemented.
+- **AI:** the user selects/uploads a resume and optional job context. The app extracts at most 30,000 characters, calls Gemini directly when configured, validates normalized JSON, and saves a user-owned `AiAnalysis`. If Gemini is not configured it can save a labeled local report; quota, auth, invalid-response, and network failures are shown and do not save fallback results. Scanned-image OCR is not implemented.
 - **API integration:** `/api/login` and `/api/register` return JSON auth data; private API endpoints use `auth:sanctum`. The API is a separate surface; do not claim the Blade UI stores bearer tokens in localStorage.
 - **Email:** a successful web job-tracker submission sends separate messages to the configured site-admin address and the signed-in user's account email. For real delivery, configure `MAIL_MAILER=resend`, `RESEND_API_KEY`, a Resend-verified `MAIL_FROM_ADDRESS`, and `JOB_APPLICATION_ADMIN_EMAIL`; `.env.example` keeps `MAIL_MAILER=log` for safe local defaults. Password reset routes exist, but verification routes are not enforced because `User` does not implement `MustVerifyEmail`. The JSON API job endpoint does not send the tracker emails.
 - **Notifications and queues:** a `notifications` table/model exists and the dashboard layout counts unread records. There is no dedicated notifications web route in the route list. Queue tables exist, but `QUEUE_CONNECTION=sync` means queued work runs synchronously, and the production container command does not start a worker.
@@ -171,10 +171,10 @@ No. The verified job module stores and tracks applications a user enters. The ro
 The resume is validated and stored with metadata. PDF text extraction uses Poppler's `pdftotext`; DOCX text is read from its XML; plain text is read directly. Scanned-image OCR is not implemented.
 
 **18. How does the AI analysis flow work?**
-The user selects a resume and optional target role/job description. The analysis service extracts text, optionally calls Gemini, normalizes profile/match/skill-gap/roadmap data, and saves an `AiAnalysis`. If Gemini is missing or fails, local analysis can be saved instead.
+The authenticated user selects an owned resume and optional target role/job description. Laravel extracts the actual file's text, sends it server-to-server to the configured Google Gemini model, validates the JSON, and saves a user-owned `AiAnalysis` with score rationale, profile, five evidence-based role suggestions, skill gaps, and 30/60/90-day roadmap. If no API key is configured, a labeled local report is available. Gemini API failures are displayed and do not save a false fallback result.
 
 **19. What does `GEMINI_API_KEY` control?**
-It enables the optional Gemini provider path. Without a usable key the app can label and persist a local resume-based analysis; it should not be described as a live Gemini result.
+It authenticates Laravel's server-side request to the Google Gemini Developer API. `GEMINI_MODEL` selects the model; the default `gemini-3.5-flash-lite` is a currently listed stable free-tier model, though Google project access and quotas still apply. Neither value is exposed to browser JavaScript.
 
 **20. How does the JSON API authenticate?**
 The API registration/login endpoints return JSON auth data, and protected routes use `auth:sanctum`. Tests create a Sanctum token and send it as a bearer token. The Blade web app remains session-authenticated.

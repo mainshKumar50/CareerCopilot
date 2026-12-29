@@ -67,11 +67,18 @@ The Laravel framework is open-sourced software licensed under the [MIT license](
 
 ## Resume Intelligence
 
-Authenticated users can upload PDF, DOCX, or TXT resumes and run an analysis with or without a target job description. When `GEMINI_API_KEY` is configured, CareerPilot uses Gemini for structured resume extraction, role recommendations, skill matching, and career-roadmap generation. Without a working Gemini configuration, it labels and saves a local resume-based analysis instead.
+Authenticated users can select a saved resume or upload PDF, DOCX, or TXT on the AI Analysis page, then run an analysis with optional target job details. With `GEMINI_API_KEY` configured, the Laravel backend sends up to 30,000 characters of extracted resume text to Google Gemini using the model in `GEMINI_MODEL`. The default model, `gemini-3.5-flash-lite`, is listed by Google as stable and available on its free tier; quota and project availability still depend on the Google AI Studio project. Without an API key, the app saves a clearly labeled local analysis. If Gemini is configured but its request fails, the app shows the provider error and does not save a fallback result.
 
 PDF text extraction requires Poppler's `pdftotext` executable. The project Docker image installs it through `poppler-utils`. DOCX files are read from their document XML; scanned/image-only PDFs are not OCR-processed and must contain selectable text.
 
-Analysis history, extracted profile details, recommended roles, skill gaps, and learning roadmaps are stored on each user's existing AI analysis records.
+The analysis request is sent from Laravel to Google; the API key is never sent to browser code. The AI Analysis page warns users that resume text is sent to Google and that free-tier submissions may be used to improve Google's products. Analysis history, score explanations, extracted profile details, role recommendations, skill gaps, and 30/60/90-day learning roadmaps are stored on each user's existing AI analysis records. Existing database tables are reused.
+
+Set these variables in local `.env` and the Railway service's **Variables** settings. Create the key in Google AI Studio and keep it secret:
+
+```dotenv
+GEMINI_API_KEY=your_google_ai_studio_api_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
 
 ## Job application email notifications
 
@@ -110,4 +117,4 @@ The application currently defaults to MySQL. Render provides managed PostgreSQL,
 | `LOG_LEVEL` | `info` |
 | `SESSION_SECURE_COOKIE` | `true` |
 
-`GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and mail settings are optional and should only be set if those integrations are enabled. Store all credentials in Render environment settings, not in Git. For Google sign-in, set the callback URL to `https://<your-render-host>/auth/google/callback`.
+`GEMINI_API_KEY`, `GEMINI_MODEL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and mail settings are optional and should only be set if those integrations are enabled. Store all credentials in Render environment settings, not in Git. For Google sign-in, set the callback URL to `https://<your-render-host>/auth/google/callback`.
