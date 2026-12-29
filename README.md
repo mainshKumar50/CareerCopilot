@@ -63,6 +63,7 @@ The Laravel framework is open-sourced software licensed under the [MIT license](
 
 - [Verified architecture, feature audit, PWA, deployment notes, and flowcharts](docs/CAREERPILOT_PROJECT_AUDIT.md)
 - [Code-based Laravel interview introduction and 30 questions](interview-prep/CareerPilot-AI-Interview-Questions-and-Answers.md)
+- [Download the Word interview guide](interview-prep/CareerPilot-AI-Interview-Guide.docx)
 
 ## Resume Intelligence
 

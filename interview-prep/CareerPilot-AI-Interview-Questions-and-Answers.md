@@ -18,6 +18,40 @@ This guide is written against the current repository. It distinguishes actual be
 >
 > For production, the current Railway config builds the root Dockerfile, which builds Vite assets and runs Laravel on PHP 8.3 Apache. The health endpoint is `/up`; the container entrypoint runs migrations and optimization before Apache starts. The runtime is configured for MySQL, database-backed sessions, file cache, and synchronous queues. On Railway I would keep secrets in variables, enable Secure cookies over HTTPS, and attach durable storage or use object storage for uploaded files. The PWA starts at `/dashboard`, so a valid Laravel session resumes the user's own dashboard; expired or logged-out sessions go through Laravel's login flow. The service worker does not cache private pages.
 
+## Dashboard walkthrough for a live interview demo
+
+After signing in, I would explain that the regular dashboard is for the authenticated `user` account and shows that user's own career records. The sidebar pages have these purposes:
+
+| Page | Purpose | What I would show |
+| --- | --- | --- |
+| Dashboard | Personal career overview | Application, resume, interview, and progress summaries for the signed-in user. |
+| My Profile | Maintain profile information | Show the user's profile details and profile image controls. |
+| My Skills | Manage skills | Add/edit/remove skills and set proficiency on the profile-skill relationship. |
+| My Resumes | Store resume files | Upload PDF, DOCX, or TXT; optionally enter a title; review file type/date/size; download or delete files; identify the primary resume. The screenshot's upload area shows a 5 MB limit. |
+| Job Applications | Track applications entered by the user | Add a company and job title, choose a status, then update the record as the application progresses. This is a tracker, not a job board and not an application-submission service for employers. |
+| Interview Practice | Practice interview answers | Start a session with a role, category, and difficulty; review saved questions and submit answers. |
+| AI Analysis | Review resume feedback | Run analysis on resume text and review saved role suggestions, skill gaps, or roadmap information. Gemini is optional; the application also has a local fallback. |
+| Progress Reports | Review personal activity | Show progress based on the user's existing career records. |
+| Notifications | Notification navigation item | The code has notification storage and an unread count, but no dedicated notification inbox route was found. Explain this as incomplete rather than claiming an inbox works. |
+| Settings | Manage account settings | Show the account/security settings that are present in the authenticated UI. |
+
+An admin is a different authorization case. The admin dashboard and user-status action require a signed-in account with the `admin` role and `AdminMiddleware`; normal registration assigns the `user` role. The admin view contains application-wide statistics and a basic active-state toggle, not a complete moderation console.
+
+### A simple end-to-end demo
+
+1. Sign in and point out that `/dashboard` is protected by Laravel authentication.
+2. Open **My Profile** and **My Skills** to show the user's profile data and skill proficiency.
+3. Open **My Resumes**. Upload a resume, show its stored metadata, then explain that analysis is a separate action.
+4. Open **AI Analysis** and explain the Gemini-optional/local-fallback behavior without claiming every result comes from a live AI provider.
+5. Open **Job Applications** and add a sample tracker record. Explain that this records a job the user applied to elsewhere; it does not search for or submit to jobs.
+6. If Resend has been configured, explain that saving the tracker entry sends separate emails to the admin inbox and the signed-in user. Mail failures do not remove the saved database record.
+7. Open **Interview Practice**, create a practice session, and then show **Progress Reports**.
+8. Point out the PWA install panel. The app launches at protected `/dashboard`; an expired or logged-out session must authenticate again.
+
+### Explain the resume page in the supplied screenshot
+
+The page heading is **My Resumes**. Its upload panel accepts a resume file, offers an optional resume title, and the screenshot displays PDF/DOCX/TXT support and a maximum size of 5 MB. After upload, the file appears in the user's list with file type, upload date, size, and a primary indicator when applicable. The action buttons provide file download and deletion. This page stores the file; **AI Analysis** is the separate feature that processes resume text. The visible install panel is a PWA shortcut, not part of resume processing.
+
 ## Why I developed it / real-world problem
 
 - Job seekers often split resume versions, application tracking, skill gaps, and interview prep among several files and services.
